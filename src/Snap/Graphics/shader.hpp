@@ -2,7 +2,6 @@
 
 #include "Graphics/buffer.hpp"
 #include "Graphics/bvh.hpp"
-#include "Graphics/descriptorSlots.hpp"
 #include "Graphics/graphicsState.hpp"
 #include "Graphics/texture.hpp"
 #include "Modules/Math/vector.hpp"
@@ -166,8 +165,8 @@ struct Shader : Object, Identifiable {
 
   auto Send(const GraphicsContext &context, const ResourceKey &key, const Ref<TLAS> &accelStructure) -> Error;
 
-  auto GetUniform(const ResourceKey &key) const -> const Reflect::ResourceInfo *;
-  auto GetUniform(ResolvedKey key) const -> const Reflect::ResourceInfo &;
+  auto GetUniform(const ResourceKey &key) const -> const FlatComponent *;
+  auto GetUniform(ResolvedKey key) const -> const FlatComponent &;
 
   auto ResolveKey(const ResourceKey &key) const -> Result<ResolvedKey>;
 

@@ -99,8 +99,8 @@ void computeMain(uint invocation: SV_DispatchThreadID, uint group: SV_GroupID) {
   var drawItemsForMaterial = DrawItems[bufferIdx];
   var visibilities = PrefixVisibilities[bufferIdx];
 
-  drawItemsForMaterial[index] = DrawItem(mesh.Lod.Vertices, mesh.Lod.Meshlets, mesh.Lod.MeshletCullData, drawrange.x, drawrange.y, groupLocalPrefixOffset,
-                                         mesh.MaterialIndex, mesh.TransformIndex);
+  drawItemsForMaterial[index] = DrawItem(mesh.Lod.Vertices, mesh.Lod.Meshlets, mesh.Lod.MeshletCullData, mesh.MaterialIndex, mesh.TransformIndex, drawrange.x,
+                                         drawrange.y, groupLocalPrefixOffset);
 
   if (index == 0) {
     visibilities[index] = PrefixVisibility.Full;

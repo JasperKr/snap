@@ -49,8 +49,8 @@ auto BoundingSphere::Construct(const uint8_t *points, uint32_t count, uint32_t s
     return sphere;
   }
 
-  auto min = Math::Vec3(points[0], points[1], points[2]); // NOLINT
-  auto max = Math::Vec3(points[0], points[1], points[2]); // NOLINT
+  auto min = reinterpret_cast<Math::Vec3 const *>(points)[0]; // NOLINT
+  auto max = reinterpret_cast<Math::Vec3 const *>(points)[0]; // NOLINT
 
   for (uint32_t i = 0; i < count; i++) {
     Math::Vec3 const *data = reinterpret_cast<Math::Vec3 const *>(points + static_cast<size_t>(stride * i)); // NOLINT

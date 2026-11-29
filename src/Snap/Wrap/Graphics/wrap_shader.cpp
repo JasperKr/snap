@@ -1,6 +1,7 @@
 
 #include "Wrap/Graphics/wrap_shader.hpp"
 #include "Graphics/Buffers/structured.hpp"
+#include "Graphics/format.hpp"
 #include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/reflect.hpp"
@@ -89,19 +90,7 @@ auto wrap_Send(lua_State *state) -> int {
     if (uniformInfo == nullptr) {
       return luaL_error(state, "Uniform `%s` not found.", ResourceKeyToString(key).c_str());
     }
-    if (!(uniformInfo->IsScalar() || uniformInfo->IsVector() || uniformInfo->IsMatrix())) {
-      return luaL_error(state, "Unable to send uniform `%s`: expected %s, got number", ResourceKeyToString(key).c_str(), uniformInfo->GetTypename().data());
-    }
-
-    ScalarType scalarType{};
-
-    if (uniformInfo->Is<ScalarInfo>()) {
-      scalarType = uniformInfo->GetInfo<ScalarInfo>().type;
-    } else if (uniformInfo->Is<VectorInfo>()) {
-      scalarType = uniformInfo->GetInfo<VectorInfo>().scalarType;
-    } else if (uniformInfo->Is<MatrixInfo>()) {
-      scalarType = ScalarType::Float;
-    }
+    ScalarType scalarType = VkFormatToScalarType(uniformInfo->format);
 
     LUA_ASSERT_MSG(scalarType != ScalarType::Unknown, std::format("Unable to send uniform `{}`: unknown scalar type", ResourceKeyToString(key)).c_str());
 
@@ -127,20 +116,7 @@ auto wrap_Send(lua_State *state) -> int {
 
     for (uint64_t i = 0; i < tableLength; ++i) {
       lua_rawgeti(state, valueOffset, static_cast<int>(i + 1));
-      auto scalarType = ScalarType::Unknown;
-      if (info->IsVector()) {
-        const auto &vectorInfo = info->GetInfo<VectorInfo>();
-        scalarType = vectorInfo.scalarType;
-      } else if (info->IsMatrix()) {
-        scalarType = ScalarType::Float;
-      } else if (info->IsScalar()) {
-        scalarType = info->GetInfo<ScalarInfo>().type;
-      } else {
-        return luaL_error(state,
-                          "Unable to send uniform `%s`: expected vector, "
-                          "matrix, or scalar, got %s",
-                          ResourceKeyToString(key).c_str(), luaL_typename(state, -1));
-      }
+      ScalarType scalarType = VkFormatToScalarType(info->format);
 
       switch (scalarType) {
       case ScalarType::Unknown:
@@ -172,8 +148,8 @@ auto wrap_Send(lua_State *state) -> int {
   } else {
     const auto *resourceInfo = LUA_CK_NULL_MSG(shader->GetUniform(key), "Uniform not found");
 
-    return luaL_error(state, "Unable to send uniform `%s`: expected %s, got %s", ResourceKeyToString(key).c_str(), resourceInfo->GetTypename().data(),
-                      luaL_typename(state, valueOffset));
+    return luaL_error(state, "Unable to send uniform `%s`: expected %s, got %s", ResourceKeyToString(key).c_str(),
+                      ::Graphics::Format::ToString(resourceInfo->format).data(), luaL_typename(state, valueOffset));
   }
 
   return 0;

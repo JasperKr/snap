@@ -231,7 +231,7 @@ auto BufferFormat::Offset(size_t offset) const -> void {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-auto BufferFormat::CalculateStride(Standard std) const -> size_t {
+auto BufferFormat::CalculateStride(Standard std, ResourceKey parentKey) const -> size_t {
   if (Components.empty()) {
     PrintWarning("Buffer format has no components, stride will be 0");
   }
@@ -257,8 +257,11 @@ auto BufferFormat::CalculateStride(Standard std) const -> size_t {
 
         compAlignment = alignResult.value();
       } else if (std::holds_alternative<BufferFormat>(format.format)) {
-        auto bufferFormat = std::get<BufferFormat>(format.format);
-        bufferFormat.CalculateStride(std);
+        const auto &bufferFormat = std::get<BufferFormat>(format.format);
+        auto key = parentKey;
+        key.emplace_back(format.name);
+
+        bufferFormat.CalculateStride(std, key);
 
         compAlignment = bufferFormat.baseAlignment;
       }
@@ -280,15 +283,36 @@ auto BufferFormat::CalculateStride(Standard std) const -> size_t {
         auto vulkanFormat = std::get<VkFormat>(format.format);
         size = Graphics::Format::GetSize(vulkanFormat);
       } else if (std::holds_alternative<BufferFormat>(format.format)) {
-        auto bufferFormat = std::get<BufferFormat>(format.format);
-        size = bufferFormat.CalculateStride(std);
+        size = std::get<BufferFormat>(format.format).stride;
       }
 
       size *= format.rowCount;
 
       // Align component
       offset = AlignUp(offset, compAlignment);
-      format.offset = offset;
+      if (i == 0) {
+        format.offset = offset;
+      }
+
+      if (std::holds_alternative<VkFormat>(format.format)) {
+        auto key = parentKey;
+
+        if (format.arraySize == 1) {
+          key.emplace_back(format.name);
+        } else {
+          key.emplace_back(format.name, i);
+        }
+
+        FlatComponents.emplace_back(FlatComponent{
+            .name = key,
+            .offset = offset,
+            .format = std::get<VkFormat>(format.format),
+            .rowCount = static_cast<uint32_t>(format.rowCount),
+            .size = size,
+        });
+      }
+
+      // PrintInfo("Comp {} size: {}, new offset: {}", format.name, size, offset);
 
       if (std::holds_alternative<BufferFormat>(format.format)) {
         const auto &bufferFormat = std::get<BufferFormat>(format.format);
@@ -325,30 +349,30 @@ auto BufferFormat::FlattenComponentTree() const -> void {
       const auto &bufferComp = std::get<VkFormat>(component.format);
       // Copy this component for each array element
       for (int i = 0; i < component.arraySize; i++) {
-        FlatComponents.emplace_back(bufferComp);
+        FlatFormats.emplace_back(bufferComp);
       }
     } else if (std::holds_alternative<BufferFormat>(component.format)) {
       const auto &format = std::get<BufferFormat>(component.format);
 
-      if (format.FlatComponents.empty()) {
+      if (format.FlatFormats.empty()) {
         format.FlattenComponentTree();
       }
 
-      for (auto &comp : format.FlatComponents) {
-        FlatComponents.emplace_back(comp);
+      for (auto &comp : format.FlatFormats) {
+        FlatFormats.emplace_back(comp);
       }
     }
   }
 }
 
 [[nodiscard]] auto BufferFormat::FormatAt(size_t componentOffset) -> VkFormat {
-  if (FlatComponents.empty()) {
+  if (FlatFormats.empty()) {
     FlattenComponentTree();
   }
 
-  componentOffset %= FlatComponents.size();
+  componentOffset %= FlatFormats.size();
 
-  return FlatComponents[componentOffset];
+  return FlatFormats[componentOffset];
 }
 
 [[nodiscard]] auto BufferFormat::ToString(int indentation) const -> std::string {

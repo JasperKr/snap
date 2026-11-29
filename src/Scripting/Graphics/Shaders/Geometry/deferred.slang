@@ -7,6 +7,7 @@ import constants;
 import Indirect.drawlists;
 import transform;
 
+#include "Geometry/Indirect/cullPrecise.slang"
 import Indirect.meshletPayload;
 
 struct MeshStageOutput {
@@ -19,8 +20,6 @@ struct MeshStageOutput {
   float4 previousClip : PREV_CLIP;
   uint meshIndex : MESHIDX;
 };
-
-uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 
 [shader("mesh")]
 [numthreads(128, 1, 1)]

@@ -1,8 +1,8 @@
 #include "shader.hpp"
 #include "Graphics/Buffers/structured.hpp"
 #include "Graphics/allocations.hpp"
+#include "Graphics/bufferformat.hpp"
 #include "Graphics/descriptorHeap.hpp"
-#include "Graphics/descriptorSlots.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/graphicsState.hpp"
 #include "Graphics/reflect.hpp"
@@ -18,7 +18,6 @@
 #include "slang/slang-com-ptr.h"
 #include "slang/slang.h"
 #include <array>
-#include <atomic>
 #include <condition_variable>
 #include <cstring>
 #include <format>
@@ -143,8 +142,8 @@ auto LoadShaderModule() -> Error {
   ERR_ASSERT(SpvTargetDesc.profile != SLANG_PROFILE_UNKNOWN);
 
   auto *options = GetCompilerOptions();
-  const std::vector<string_view> capabilities = {"spvRayQueryKHR",     "spvDescriptorHeapEXT",     "spvRayTracingKHR",
-                                                 "spvGroupNonUniform", "spvGroupNonUniformBallot", "spvGroupNonUniformArithmetic"};
+  const std::vector<std::string_view> capabilities = {"spvRayQueryKHR",     "spvDescriptorHeapEXT",     "spvRayTracingKHR",
+                                                      "spvGroupNonUniform", "spvGroupNonUniformBallot", "spvGroupNonUniformArithmetic"};
 
   for (auto capability : capabilities) {
     auto &option = options->emplace_back();
@@ -313,10 +312,7 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
 
   auto entryPointCount = shader->slangModule->getDefinedEntryPointCount();
   std::vector<Slang::ComPtr<slang::IEntryPoint>> entryPoints;
-  entryPoints.reserve(entryPointCount);
-  shader->entryPoints.reserve(entryPointCount);
   std::vector<SlangStage> stages;
-  stages.reserve(entryPointCount);
 
   PrintDebug("Shader entry points:");
   PrintDebug(" - Count: " + std::to_string(entryPointCount));
@@ -390,9 +386,7 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
 
   ERR_ASSERT(!shader->entryPoints.empty());
 
-  if (shader->entryPoints.at(0).second == VK_SHADER_STAGE_COMPUTE_BIT) {
-    ERR_ASSERT(entryPointCount == 1);
-
+  if ((shader->combinedShaderStages & ((uint)VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_TASK_BIT_EXT)) != 0) { // TODO: Add this for amplification shaders
     auto *entrypointReflection = shader->programLayout->getEntryPointByIndex(0);
 
     std::array<SlangUInt, 3> out_workgroupSize = {1, 1, 1};
@@ -422,8 +416,6 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
 
   Slang::ComPtr<slang::IBlob> spirvCode;
 
-  shader->entryPoints.resize(entryPointCount);
-
   auto vkStages = VK_PIPELINE_STAGE_2_NONE;
 
   for (const auto &stage : shader->entryPoints) {
@@ -437,8 +429,14 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
     case VK_SHADER_STAGE_COMPUTE_BIT:
       vkStages |= VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
       break;
-    default:
+    case VK_SHADER_STAGE_TASK_BIT_EXT:
+      vkStages |= VK_PIPELINE_STAGE_2_TASK_SHADER_BIT_EXT;
       break;
+    case VK_SHADER_STAGE_MESH_BIT_EXT:
+      vkStages |= VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT;
+      break;
+    default:
+      return Error::Createf("Unknown shader stage: {}", (int)stage.second);
     }
   }
 
@@ -560,7 +558,7 @@ UniformBuffer::UniformBuffer(const Ref<StructuredBuffer> &buffer) {
   type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 }
 
-auto Shader::GetUniform(const ResourceKey &key) const -> const Reflect::ResourceInfo * {
+auto Shader::GetUniform(const ResourceKey &key) const -> const FlatComponent * {
   const Result<ResolvedKey> resolved = ResolveKey(key);
 
   [[unlikely]]
@@ -571,7 +569,7 @@ auto Shader::GetUniform(const ResourceKey &key) const -> const Reflect::Resource
   return &GetUniform(resolved.value());
 }
 
-auto Shader::GetUniform(ResolvedKey key) const -> const Reflect::ResourceInfo & {
+auto Shader::GetUniform(ResolvedKey key) const -> const FlatComponent & {
   assert(key < reflection.keyToInfo.size());
   return reflection.keyToInfo.at(key);
 }
@@ -591,7 +589,7 @@ auto Shader::Send(const ResourceKey &key, const std::span<const uint8_t> &data) 
   const auto &info = *CHECK_NULL(GetUniform(key));
 
   ERR_ASSERT(info.offset + data.size() <= uniformsSize);
-  ERR_ASSERT(info.GetSize() == data.size());
+  ERR_ASSERT(info.size == data.size());
 
   // NOLINTNEXTLINE, pointer arithmetic
   memcpy(GetState().uniforms.data() + info.offset, data.data(), data.size());
@@ -605,7 +603,7 @@ auto Shader::Send(ResolvedKey key, const std::span<const uint8_t> &data) const -
   const auto &info = GetUniform(key);
 
   ERR_ASSERT(info.offset + data.size() <= uniformsSize);
-  ERR_ASSERT(info.GetSize() == data.size());
+  ERR_ASSERT(info.size == data.size());
 
   // NOLINTNEXTLINE, pointer arithmetic
   memcpy(GetState().uniforms.data() + info.offset, data.data(), data.size());
@@ -618,7 +616,9 @@ auto Shader::Send(const ResolvedKey key, const uint64_t data) const -> Error {
 
   const auto &info = GetUniform(key);
 
-  ERR_ASSERT(info.GetSize() == 8);
+  PrintInfo("{}: {}", Reflect::ResourceKeyToString(info.name), info.offset);
+
+  ERR_ASSERT(info.size == 8);
 
   // NOLINTNEXTLINE, pointer arithmetic
   memcpy(GetState().uniforms.data() + info.offset, &data, sizeof(uint64_t));
@@ -631,7 +631,7 @@ auto Shader::Send(const ResolvedKey key, const CombinedImageSampler address) con
 
   const auto &info = GetUniform(key);
 
-  assert(info.GetSize() == 8);
+  assert(info.size == 8);
   assert(address.image != 0 && address.sampler != 0);
 
   // NOLINTNEXTLINE, pointer arithmetic
@@ -765,6 +765,12 @@ constexpr auto ShaderStageFlagsToPipelineStageFlags(VkShaderStageFlags shaderSta
   }
   if ((shaderStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0U) {
     pipelineStages |= VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+  }
+  if ((shaderStages & VK_SHADER_STAGE_TASK_BIT_EXT) != 0U) {
+    pipelineStages |= VK_PIPELINE_STAGE_2_TASK_SHADER_BIT_EXT;
+  }
+  if ((shaderStages & VK_SHADER_STAGE_MESH_BIT_EXT) != 0U) {
+    pipelineStages |= VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT;
   }
 
   return pipelineStages;

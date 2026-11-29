@@ -237,7 +237,7 @@ local startupSequence = {
     -- snap.scene.loadModel(scene, "Assets/Terrain/Bistro/bistro.gltf")
     -- snap.scene.loadModel(scene, "Assets/Terrain/sponza.glb")
     -- snap.scene.loadModel(scene, "Assets/Terrain/main_sponza/NewSponza_Main_glTF_003.gltf")
-    -- snap.scene.loadModel(scene, "Assets/Objects/Cube/cube.glb");
+    snap.scene.loadModel(scene, "Assets/Objects/GLTFTests/tutorial_-_pbr_and_metals_technics.glb");
     -- scene:newVolume("Test volume 1"):setPosition(0, 0, 0);
   end,
   function() probe:render() end,

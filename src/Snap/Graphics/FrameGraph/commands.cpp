@@ -334,7 +334,7 @@ auto VirtualCommandBuffer::NewRenderpass() -> void {
 
   virtualState.colorAttachments.clear();
 
-  if (virtualState.bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+  if ((virtualState.shader->combinedShaderStages & VK_SHADER_STAGE_FRAGMENT_BIT) != 0) {
     for (const auto &target : RenderState::TopOfStack->colorAttachments) {
       auto attachment = BoundResource{
           .resource = ImageSubresource{target.texture},

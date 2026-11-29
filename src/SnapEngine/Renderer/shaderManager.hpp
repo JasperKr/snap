@@ -42,7 +42,6 @@ enum class ShaderKey : uint8_t {
   Variance,
 
   CullRough,
-  CullPrecise,
   Indirect,
 
   TAA,

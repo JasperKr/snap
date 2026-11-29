@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Graphics/bufferformat.hpp"
-#include "Graphics/descriptorSlots.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/graphicsState.hpp"
 #include "Modules/error.hpp"
@@ -34,6 +33,7 @@ enum class ScalarType : uint8_t {
 };
 
 auto FromScalarType(slang::TypeReflection::ScalarType baseType) -> ScalarType;
+auto VkFormatToScalarType(VkFormat format) -> ScalarType;
 
 // Should be combined with ScalarType to form a complete type
 enum class VectorType : uint8_t {
@@ -180,8 +180,6 @@ constexpr auto SlangResourceAccessToVkAccessFlags_Buffer(SlangResourceAccess acc
 constexpr auto SlangResourceAccessToVkAccessFlags_Sampler(SlangResourceAccess access) -> VkAccessFlags2;
 
 struct FlatteningState {
-  VkDeviceSize size{};
-
   ResourceKey *currentKey = nullptr;
   uint32_t idx{};
   uint32_t currentOffset{};
@@ -193,7 +191,7 @@ auto ResourceInfoToBufferFormat(const ResourceInfo &info, Standard std) -> Resul
 struct ShaderReflection {
   VkDeviceSize size;
 
-  std::vector<ResourceInfo> keyToInfo;
+  std::vector<FlatComponent> keyToInfo;
   std::unordered_map<ResourceKey, ResolvedKey, ResourceKeyHash> keyMapping;
 
   std::vector<ResourceInfo> resources;
@@ -204,9 +202,6 @@ struct ShaderReflection {
   // NOLINTNEXTLINE
   auto ConstructUBOStruct(uint32_t set, uint32_t binding) -> Error;
   auto FlattenReflection() -> Error;
-
-private:
-  auto FlattenResource(ResourceInfo &resource, FlatteningState &state, std::vector<ResourceInfo> &children, bool mapToGlobals) -> Error;
 };
 
 auto ReflectShader(const Graphics::GraphicsContext &context, Shader &shader) -> Error;

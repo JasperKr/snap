@@ -2,7 +2,6 @@
 
 #include "Graphics/graphicsState.hpp"
 #include "Libraries/vma.hpp"
-#include "Modules/Helpers/hasher.hpp"
 #include "Modules/bytedata.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
@@ -14,7 +13,6 @@
 #include <span>
 #include <string>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include "vulkan/vulkan_core.h"

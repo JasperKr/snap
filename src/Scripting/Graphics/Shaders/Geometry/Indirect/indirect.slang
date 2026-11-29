@@ -12,4 +12,9 @@ uniform StructuredBuffer<uint>.Handle DrawItemCount;
 
 [shader("compute")]
 [numthreads(DrawLayers * PipelineStateCount, 1, 1)]
-void computeMain(uint invocationID: SV_DispatchThreadID) { DrawInfo[invocationID.x] = VkDrawMeshTasksIndirectCommandEXT(DrawItemCount[invocationID], 1, 1); }
+void computeMain(uint invocationID: SV_DispatchThreadID) {
+  uint drawCount = DrawItemCount[invocationID];
+  uint dispatchCount = (drawCount + 63) / 64;
+
+  DrawInfo[invocationID] = VkDrawMeshTasksIndirectCommandEXT(dispatchCount, 1, 1);
+}

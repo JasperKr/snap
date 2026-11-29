@@ -24,6 +24,14 @@ enum class Standard : uint8_t {
   Std140,
 };
 
+struct FlatComponent {
+  ResourceKey name;
+  uint32_t offset;
+  VkFormat format;
+  uint32_t rowCount;
+  uint32_t size;
+};
+
 struct BufferFormat {
   explicit BufferFormat(std::vector<BufferComponent> components, Standard std = Standard::Std430);
   explicit BufferFormat(const std::vector<std::pair<std::string, std::variant<const char *, BufferFormat>>> &components, Standard std = Standard::Std430);
@@ -38,7 +46,7 @@ struct BufferFormat {
 private:
   auto FlattenComponentTree() const -> void;
 
-  auto CalculateStride(Standard std) const -> size_t;
+  auto CalculateStride(Standard std, ResourceKey parentKey) const -> size_t;
   auto Offset(size_t offset) const -> void;
   auto IsInitialized() const -> bool {
     if (Components.empty()) {
@@ -54,19 +62,20 @@ private:
 
 public:
   [[nodiscard]] auto GetVkComponents() const -> const std::vector<VkFormat> & {
-    if (FlatComponents.empty()) {
+    if (FlatFormats.empty()) {
       FlattenComponentTree();
     }
 
-    return FlatComponents;
+    return FlatFormats;
   }
 
   [[nodiscard]] auto GetComponents() const -> const std::vector<BufferComponent> & { return Components; }
+  [[nodiscard]] auto GetFlatComponents() const -> const std::vector<FlatComponent> & { return FlatComponents; }
 
   // Get the calculated stride of the format
   [[nodiscard]] auto GetStride() const -> size_t {
     if (!IsInitialized()) {
-      CalculateStride(std);
+      CalculateStride(std, {});
     }
 
     return stride;
@@ -103,7 +112,8 @@ private:
   Standard std{};
 
   // The list of components in the format, inorder flattended structure tree
-  mutable std::vector<VkFormat> FlatComponents;
+  mutable std::vector<VkFormat> FlatFormats;
+  mutable std::vector<FlatComponent> FlatComponents;
 
   // The stride of the element, including any padding between components
   mutable size_t stride = 0;

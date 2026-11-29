@@ -8,6 +8,7 @@ import meshletPayload;
 
 uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 uniform StructuredBuffer<uint>.Handle DrawItemCount;
+uniform uint MaterialVariant;
 
 bool IsVisible(CullData cullData, uint transformIndex) {
   float4x4 worldMatrix = GetModelMatrix(transformIndex);
@@ -36,12 +37,10 @@ bool IsVisible(CullData cullData, uint transformIndex) {
 }
 
 uint SearchInvocation(uint invocationID, out bool success) {
-  bool found = false;
-
   int low = 0;
-  int high = DrawItemCount[0];
+  int high = DrawItemCount[MaterialVariant];
 
-  uint target = invocationID * 64; // Meshlet ID -> Vertex ID
+  uint target = invocationID;
 
   while (low <= high) {
     int mid = ((high - low) / 2U) + low;
@@ -83,10 +82,10 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
   if (success) {
     DrawItem drawItem = DrawItems[invocation];
 
-    localMeshletIndex = invocationID - drawItem.ArrayOffset;
+    localMeshletIndex = invocationID - drawItem.PrefixOffset;
     CullData data = drawItem.MeshletCullData[localMeshletIndex];
 
-    visible = IsVisible(data, drawItem.TransformIndex) || true;
+    visible = IsVisible(data, drawItem.TransformIndex);
   }
 
   uint count = WaveActiveCountBits(visible);

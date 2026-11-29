@@ -460,6 +460,7 @@ auto DrawMeshTasks(const Ctx &context, const Math::Uvec3 &threadgroups) -> Error
 auto DrawMeshTasksIndirect(const Ctx &context, const Ref<Buffer> &buffer, VkDeviceSize offset, uint32_t count) -> Error {
   ZoneScoped;
   auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  buffer->MarkUse();
 
   CHECK_ERR(commandBuffer->DrawMeshTasksIndirect(buffer->handle, offset, count, sizeof(VkDrawMeshTasksIndirectCommandEXT)));
 
@@ -470,6 +471,8 @@ auto DrawMeshTasksIndirectCount(const Ctx &context, const Ref<Buffer> &buffer, u
                                 uint32_t maxDraws, uint32_t stride) -> Error {
   ZoneScoped;
   auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  buffer->MarkUse();
+  countBuffer->MarkUse();
 
   CHECK_ERR(commandBuffer->DrawMeshTasksIndirectCount(buffer->handle, offset, countBuffer->handle, countBufferOffset, maxDraws,
                                                       sizeof(VkDrawMeshTasksIndirectCommandEXT)));

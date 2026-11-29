@@ -2,6 +2,7 @@ import camera;
 import material;
 import Indirect.drawlists;
 import transform;
+#include "Geometry/Indirect/cullPrecise.slang"
 import Indirect.meshletPayload;
 
 struct MeshStageOutput {
@@ -9,8 +10,6 @@ struct MeshStageOutput {
   float2 tex_coord : TEXCOORDS;
   uint meshIndex : MESHIDX;
 };
-
-uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 
 [shader("mesh")]
 [numthreads(128, 1, 1)]

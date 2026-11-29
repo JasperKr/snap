@@ -1,18 +1,14 @@
 #include "reflect.hpp"
 #include "Graphics/bufferformat.hpp"
-#include "Graphics/descriptorSlots.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/graphicsState.hpp"
 #include "Graphics/shader.hpp"
-#include "Modules/Helpers/utils.hpp"
 #include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "slang/slang.h"
 
 #include "vulkan/vulkan_core.h"
-#include <algorithm>
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <memory>
@@ -438,6 +434,27 @@ auto BufferInfo::ToString() const -> std::string {
   return result;
 }
 
+auto VkFormatToScalarType(VkFormat format) -> ScalarType {
+  switch (format) {
+  case VK_FORMAT_R32_SFLOAT:
+  case VK_FORMAT_R32G32_SFLOAT:
+  case VK_FORMAT_R32G32B32_SFLOAT:
+  case VK_FORMAT_R32G32B32A32_SFLOAT:
+  default:
+    return ScalarType::Float;
+  case VK_FORMAT_R32_SINT:
+  case VK_FORMAT_R32G32_SINT:
+  case VK_FORMAT_R32G32B32_SINT:
+  case VK_FORMAT_R32G32B32A32_SINT:
+    return ScalarType::Int;
+  case VK_FORMAT_R32_UINT:
+  case VK_FORMAT_R32G32_UINT:
+  case VK_FORMAT_R32G32B32_UINT:
+  case VK_FORMAT_R32G32B32A32_UINT:
+    return ScalarType::UInt;
+  }
+}
+
 auto ScalarTypeToVkFormat(ScalarType type, int count) -> VkFormat {
   switch (type) {
   case ScalarType::Float:
@@ -588,78 +605,10 @@ auto ShaderReflection::ConstructUBOStruct(uint32_t set, uint32_t binding) -> Err
   return {};
 }
 
-// NOLINTNEXTLINE
-auto ShaderReflection::FlattenResource(ResourceInfo &resource, FlatteningState &state, std::vector<ResourceInfo> &children, bool mapToGlobals) -> Error {
-  uint32_t offset = 0;
-
-  for (uint32_t i = 0; i < std::max(resource.arraySize, 1U); i++) {
-    if (strcmp(resource.name, "Globals") != 0) {
-      if (resource.arraySize > 1) {
-        state.currentKey->emplace_back(resource.name, i);
-      } else {
-        state.currentKey->emplace_back(resource.name);
-      }
-    }
-
-    resource.offset = resource.GetOffset() + state.currentOffset;
-
-    if (resource.IsStruct()) {
-      auto &structInfo = std::get<StructInfo>(resource.info);
-      for (auto &field : structInfo.fields) {
-        FlatteningState newState = state;
-        newState.currentOffset += resource.offset;
-        newState.idx = i;
-        CHECK_ERR(FlattenResource(field, newState, children, mapToGlobals));
-      }
-    } else {
-      if (mapToGlobals) {
-        keyMapping.emplace(*state.currentKey, keyToInfo.size());
-        keyToInfo.emplace_back(resource);
-        keyToInfo.back().offset += offset;
-      }
-
-      children.emplace_back(resource);
-      children.back().offset += offset;
-    }
-
-    offset = Utils::AlignUp(offset + resource.GetSize(), resource.alignment);
-
-    if (strcmp(resource.name, "Globals") != 0) {
-      state.currentKey->pop_back();
-    }
-  }
-
-  return {};
-}
-
 auto ShaderReflection::FlattenReflection() -> Error {
-  ResourceKey currentKey;
-  FlatteningState state{
-      .currentKey = &currentKey,
-      .idx = 0,
-  };
-
-  ResourceInfo info;
-  if (std::holds_alternative<StructInfo>(globals.info->info)) {
-    info.info = std::get<StructInfo>(globals.info->info);
-  } else if (std::holds_alternative<ScalarInfo>(globals.info->info)) {
-    info.info = std::get<ScalarInfo>(globals.info->info);
-  } else if (std::holds_alternative<VectorInfo>(globals.info->info)) {
-    info.info = std::get<VectorInfo>(globals.info->info);
-  } else if (std::holds_alternative<MatrixInfo>(globals.info->info)) {
-    info.info = std::get<MatrixInfo>(globals.info->info);
-  } else {
-    PrintError("Unsupported buffer info type for flattening.");
-  }
-  info.stages = VK_SHADER_STAGE_ALL;
-  info.name = "Globals";
-
-  std::vector<ResourceInfo> children;
-
-  CHECK_ERR(FlattenResource(info, state, children, true));
-
-  for (auto &entry : children) {
-    state.size = std::max<VkDeviceSize>(state.size, entry.GetOffset() + entry.GetSize());
+  for (const auto &component : globalBufferFormat.GetFlatComponents()) {
+    keyMapping.emplace(component.name, keyToInfo.size());
+    keyToInfo.emplace_back(component);
   }
 
   return {};

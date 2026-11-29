@@ -1,13 +1,12 @@
 import camera;
 import Indirect.drawlists;
 import transform;
+#include "Geometry/Indirect/cullPrecise.slang"
 import Indirect.meshletPayload;
 
 struct MeshStageOutput {
   float4 sv_position : SV_Position;
 };
-
-uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 
 [shader("mesh")]
 [numthreads(128, 1, 1)]

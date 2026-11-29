@@ -52,7 +52,6 @@ const std::unordered_map<ShaderKey, ShaderConfiguration> ShaderConfigurations = 
     {ShaderKey::AO_Denoise, {.path = "Scripting/Graphics/Shaders/Lighting/AmbientOcclusion/denoiser.slang"}},
     {ShaderKey::Variance, {.path = "Scripting/Graphics/Shaders/Lighting/variance.slang"}},
     {ShaderKey::CullRough, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/cullRough.slang"}},
-    {ShaderKey::CullPrecise, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/cullPrecise.slang"}},
     {ShaderKey::Indirect, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/indirect.slang"}},
 
     {ShaderKey::TAA, {.path = "Scripting/Graphics/Shaders/PostProcessing/taa.slang"}},

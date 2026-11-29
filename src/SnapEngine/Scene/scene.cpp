@@ -1,5 +1,6 @@
 #include "scene.hpp"
 #include "Editor/editor.hpp"
+#include "Graphics/buffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/draw.hpp"
 #include "Graphics/graphics.hpp"
@@ -13,6 +14,7 @@
 #include "Jolt/Jolt.h" // IWYU pragma: keep
 #include "Jolt/Physics/PhysicsSystem.h"
 
+#include "Modules/Helpers/utils.hpp"
 #include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/bindings.hpp"
@@ -57,6 +59,7 @@
 #include "defer.hpp"
 #include "material.hpp"
 #include "renderer.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -91,6 +94,9 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   size_t count = world.count<Geometry>();
 
   CHECK_ERR(renderer.NewFrame(context));
+
+  RenderState::PushDebugMarker("Clear frame data");
+
   CHECK_ERR(renderer.DrawBuffers.DrawIndices->Clear(context, 0));
 
   if (count > 0) {
@@ -98,6 +104,8 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
       CHECK_ERR(buffer->Clear(context, 0, 0, count * sizeof(uint32_t)));
     }
   }
+
+  RenderState::PopDebugMarker();
 
   for (const auto &system : preRender) {
     system.run();
@@ -118,17 +126,21 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   };
 
   static std::vector<ModelTransformData> modelTransforms;
-  modelTransforms.resize(count);
+  modelTransforms.resize(renderer.TransformAllocator.backingAllocationSize / renderer.TransformAllocator.itemSize);
+  uint32_t offset = UINT32_MAX;
+  uint32_t max = 0;
 
   world.each<Geometry>([&](flecs::entity entity, const Geometry &geometry) -> void {
+    offset = std::min(offset, geometry.transformIndex);
+    max = std::max(max, geometry.transformIndex + 1);
     modelTransforms.at(geometry.transformIndex) = ModelTransformData(entity.get_mut<Transform>());
   });
 
   CHECK_ERR(renderer.AssureModelTransformBufferSize(count));
 
-  if (!modelTransforms.empty()) {
-    auto span = std::span<const ModelTransformData>(modelTransforms.data(), modelTransforms.size());
-    CHECK_ERR(renderer.GetModelTransformsBuffer()->GetBuffer()->SetData(context, span));
+  if (max != 0) {
+    auto span = std::span<const ModelTransformData>(modelTransforms.data(), max - offset);
+    CHECK_ERR(renderer.GetModelTransformsBuffer()->GetBuffer()->SetData(context, span, offset));
   }
 
   auto cullRough = CHECK_RES(manager.GetShader(Renderer::ShaderKey::CullRough));
@@ -141,22 +153,70 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     CHECK_ERR(cullRough->Send(context, KeyElement{"PrefixVisibilities", i}, {renderer.DrawBuffers.PrefixVisiblities.at(i), StorageBuffer::readwrite}));
   }
 
-  CHECK_ERR(cullRough->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::readwrite}));
-  CHECK_ERR(indirect->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::read}));
-  CHECK_ERR(indirect->Send(context, "DrawInfo", {renderer.DrawBuffers.DrawCommands, StorageBuffer::write}));
+  RenderState::PushDebugMarker("Cull meshes");
 
-  CHECK_ERR(cullRough->Send(context, "Meshes", {renderer.MeshBuffer->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(UniformWriter::Send(cullRough, "MeshCount", (uint32_t)count));
+  CHECK_ERR(cullRough->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::readwrite}));
+  CHECK_ERR(cullRough->Send(context, "Meshes", {renderer.MeshBuffer->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "CameraData", {camera.GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "MaterialBuffer", {renderer.GetMaterialsBuffer()->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "ModelTransforms", {renderer.GetModelTransformsBuffer()->GetBuffer(), StorageBuffer::read}));
 
   CHECK_ERR(DispatchWithin(context, {static_cast<uint32_t>(count), 1, 1}));
 
+  RenderState::PopDebugMarker();
+  RenderState::PushDebugMarker("Calculate Indirect draw lists");
+
   RenderState::SetShader(indirect);
+  CHECK_ERR(indirect->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::read}));
+  CHECK_ERR(indirect->Send(context, "DrawInfo", {renderer.DrawBuffers.DrawCommands, StorageBuffer::write}));
+
   CHECK_ERR(DispatchWithin(context, {renderer.DrawBuffers.DrawLists.size(), 1, 1}));
 
-  return {};
+  RenderState::PopDebugMarker();
+
+  static std::vector<Ref<Graphics::BufferReadback>> readbacks;
+
+  for (int i = 0; i < 9; i++) {
+    auto readback = CHECK_RES(renderer.DrawBuffers.DrawLists.at(i)->Readback(context, 0, sizeof(uint32_t) * 16 * 4));
+    readbacks.emplace_back(readback);
+  }
+
+  struct DrawItem {
+    Math::Uvec2 Vertices;
+    Math::Uvec2 Meshlets;
+    Math::Uvec2 MeshletCullData;
+
+    uint MaterialIndex;
+    uint TransformIndex;
+
+    uint ArrayOffset;
+    uint MeshletCount;
+    uint PrefixOffset;
+    uint padding1;
+  };
+
+  Error errorObj;
+
+  Utils::UnorderedErase(readbacks, [&](Ref<BufferReadback> &readback) -> bool {
+    std::lock_guard<std::mutex> lock(readback->mutex);
+
+    if (readback->completed) {
+      if (readback->error.IsError()) {
+        errorObj = readback->error;
+      }
+
+      for (int i = 0; i < 4; i++) {
+        auto &data = reinterpret_cast<DrawItem *>(readback->data->GetData())[i]; // NOLINT
+        PrintInfo("Readback: Array offset: {}, Meshlet count: {}, Prefix offset: {}, Material: {}, Transform: {}", data.ArrayOffset, data.MeshletCount,
+                  data.PrefixOffset, data.MaterialIndex, data.TransformIndex);
+      }
+    }
+
+    return readback->completed;
+  });
+
+  return errorObj;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -188,6 +248,10 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
   CHECK_ERR(depthMasked->Send(context, "MaterialBuffer", {materialBuffer, StorageBuffer::read}));
   CHECK_ERR(deferred->Send(context, "MaterialBuffer", {materialBuffer, StorageBuffer::read}));
 
+  CHECK_ERR(depthOpaque->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::read}));
+  CHECK_ERR(depthMasked->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::read}));
+  CHECK_ERR(deferred->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::read}));
+
   const auto &rendertargets = camera.GetRendertargets();
 
   // Depth Opaque prepass
@@ -205,35 +269,43 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
 
   Graphics::RenderState::PushDebugMarker("Depth Opaque Prepass");
   RenderState::SetShader(depthOpaque);
+  ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS);
 
   const auto stride = sizeof(VkDrawMeshTasksIndirectCommandEXT);
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
   CHECK_ERR(depthOpaque->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(0), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthOpaque, "MaterialVariant", 0));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 0 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
   CHECK_ERR(depthOpaque->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(1), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthOpaque, "MaterialVariant", 1));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 1 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
   CHECK_ERR(depthOpaque->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(2), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthOpaque, "MaterialVariant", 2));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 2 * stride));
 
   Graphics::RenderState::PopDebugMarker();
   Graphics::RenderState::PushDebugMarker("Depth Masked Prepass");
 
   RenderState::SetShader(depthMasked);
+  ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS);
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
   CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(3), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 3));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 3 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
   CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(4), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 4));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 4 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
   CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(5), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 5));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 5 * stride));
 
   Graphics::RenderState::PopDebugMarker();
@@ -278,30 +350,36 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
                                                     }}));
 
   Graphics::RenderState::PushDebugMarker("Opaque Materials");
-  CHECK_ERR(depthOpaque->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(0), StorageBuffer::read}));
+  CHECK_ERR(deferred->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(0), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 0));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 0 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  CHECK_ERR(depthOpaque->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(1), StorageBuffer::read}));
+  CHECK_ERR(deferred->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(1), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 1));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 1 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  CHECK_ERR(depthOpaque->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(2), StorageBuffer::read}));
+  CHECK_ERR(deferred->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(2), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 2));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 2 * stride));
 
   Graphics::RenderState::PopDebugMarker();
   Graphics::RenderState::PushDebugMarker("Masked Materials");
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
-  CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(3), StorageBuffer::read}));
+  CHECK_ERR(deferred->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(3), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 3));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 3 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(4), StorageBuffer::read}));
+  CHECK_ERR(deferred->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(4), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 4));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 4 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(5), StorageBuffer::read}));
+  CHECK_ERR(deferred->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(5), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 5));
   CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 5 * stride));
 
   Graphics::RenderState::PopDebugMarker();
@@ -350,17 +428,17 @@ auto Scene::DrawTransparentModels(const GraphicsContext &context, Camera &camera
 
   const auto stride = sizeof(VkDrawMeshTasksIndirectCommandEXT);
 
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
-  CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(6), StorageBuffer::read}));
-  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 6 * stride));
+  // Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
+  // CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(6), StorageBuffer::read}));
+  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 6 * stride));
 
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(7), StorageBuffer::read}));
-  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 7 * stride));
+  // Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
+  // CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(7), StorageBuffer::read}));
+  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 7 * stride));
 
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(8), StorageBuffer::read}));
-  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 8 * stride));
+  // Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
+  // CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(8), StorageBuffer::read}));
+  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 8 * stride));
 
   RenderState::SetWindingOrder(VK_FRONT_FACE_CLOCKWISE);
 
@@ -566,6 +644,9 @@ Scene::Scene(std::string name) : name(std::move(name)) {
       }
 
       PrintInfo("Uploading mesh: {}", geometry.meshIndex);
+      PrintInfo("Vertex buffer address: {}\nCull data address: {}\nMeshlet address: {}\nBounds: {} + {}", vertexBufferAddressResult.value(),
+                meshletCullDataBufferAddressResult.value(), meshletBufferAddressResult.value(), bounds.SphereBounds.Center.ToString(),
+                bounds.SphereBounds.Radius);
 
       Renderer::GPUMesh meshInfo{
           .Lod =
@@ -573,13 +654,21 @@ Scene::Scene(std::string name) : name(std::move(name)) {
                   .VerticesBuffer = Math::Uvec2(vertexBufferAddressResult.value()),
                   .MeshletCullData = Math::Uvec2(meshletCullDataBufferAddressResult.value()),
                   .Meshlets = Math::Uvec2(meshletBufferAddressResult.value()),
-                  .LodMeshletRanges = {Math::Uvec2(0, 0)},
-                  .LODRanges = {0.0},
                   .Bounds = Math::Vec4(bounds.SphereBounds.Center, bounds.SphereBounds.Radius),
               },
           .MaterialIndex = material != nullptr ? material->materialSSBOIndex : renderer.NoMaterial.materialSSBOIndex,
           .TransformIndex = geometry.transformIndex,
       };
+
+      for (uint32_t idx = 0; idx < geometry.DrawRanges.size(); idx++) {
+        PrintInfo("Draw Range {}: {} - {}", idx, geometry.DrawRanges.at(idx).x, geometry.DrawRanges.at(idx).y);
+        meshInfo.Lod.LodMeshletRanges.at(idx) = geometry.DrawRanges.at(idx);
+      }
+
+      for (uint32_t idx = 0; idx < geometry.LodAreaRanges.size(); idx++) {
+        PrintInfo("lod area Range {}: {}", idx, geometry.LodAreaRanges.at(idx));
+        meshInfo.Lod.LODRanges.at(idx) = geometry.LodAreaRanges.at(idx);
+      }
 
       auto span = std::span<Renderer::GPUMesh>(&meshInfo, 1);
 

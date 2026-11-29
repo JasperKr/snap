@@ -8,6 +8,7 @@ import Lighting.Lights.directionalLight;
 import transform;
 
 import Indirect.drawlists;
+#include "Geometry/Indirect/cullPrecise.slang"
 import Indirect.meshletPayload;
 
 uniform uint FrameRandomState;
@@ -22,8 +23,6 @@ struct MeshStageOutput {
   float4 previousClip : PREV_CLIP;
   uint meshIndex : MESHIDX;
 };
-
-uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 
 [shader("mesh")]
 [numthreads(128, 1, 1)]

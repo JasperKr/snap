@@ -174,6 +174,8 @@ struct GPULOD {
   Math::Uvec2 VerticesBuffer{};
   Math::Uvec2 MeshletCullData{};
   Math::Uvec2 Meshlets{};
+  Math::Uvec2 padding0{};
+
   std::array<Math::Uvec2, 8> LodMeshletRanges{};
   std::array<float, 8> LODRanges{};
 

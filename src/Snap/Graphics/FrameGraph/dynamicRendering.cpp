@@ -210,8 +210,6 @@ auto PrepareRendering(const GraphicsContext &context, VkCommandBuffer vkCommandB
     EndRendering(context, vkCommandBuffer);
   }
 
-  const auto stages = RecordingState::CurrentState.renderState->shader->combinedPipelineStages;
-
   bool wasRendering = GetIsCurrentlyRendering();
 
   if (!wasGraphics) {

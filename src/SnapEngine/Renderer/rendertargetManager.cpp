@@ -150,6 +150,16 @@ auto RendertargetHandle::GetTexture() -> Ref<Graphics::Texture> {
       continue;
     }
 
+    if (view->subresourceRange.baseArrayLayer != 0) {
+      continue;
+    }
+
+    if (view->subresourceRange.baseMipLevel != 0) {
+      continue;
+    }
+
+    ReconfigureTexture(descriptor, view);
+
     return view;
   }
 

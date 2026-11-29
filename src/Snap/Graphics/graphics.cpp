@@ -13,7 +13,6 @@
 #include "Graphics/shader.hpp"
 #include "Libraries/vma.hpp"
 #include "Modules/Helpers/utils.hpp"
-#include "Modules/color.hpp"
 #include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/window.hpp"
@@ -238,6 +237,7 @@ static auto CreateDevice(GraphicsContext &context, const DeviceSettings &setting
   meshShaderFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT;
   meshShaderFeatures.meshShader = VK_TRUE; // TODO: Make configureable in the lua config file.
   meshShaderFeatures.taskShader = VK_TRUE;
+  meshShaderFeatures.meshShaderQueries = VK_FALSE;
   rayQueryFeatures.pNext = &meshShaderFeatures;
 
   VkPhysicalDeviceVertexAttributeDivisorFeaturesKHR vertexAttributeDivisorProperties{};

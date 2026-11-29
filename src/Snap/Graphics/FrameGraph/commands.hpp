@@ -4,7 +4,6 @@
 #include "Graphics/FrameGraph/virtualState.hpp"
 #include "Graphics/FrameGraph/vulkanResource.hpp"
 #include "Graphics/graphics.hpp"
-#include "Modules/console.hpp"
 #ifndef NDEBUG
 #include "Graphics/renderState.hpp"
 #endif
