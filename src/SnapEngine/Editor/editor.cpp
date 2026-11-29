@@ -5,6 +5,7 @@
 #include "Graphics/buffer.hpp"
 #include "Graphics/draw.hpp"
 #include "Graphics/graphics.hpp"
+#include "Graphics/renderState.hpp"
 #include "Graphics/shader.hpp"
 #include "Graphics/uniformWriter.hpp"
 #include "Modules/Math/quaternion.hpp"
@@ -26,6 +27,7 @@
 #include "Scene/Geometry/Shapes/taperedCapsuleShape.hpp"
 #include "Scene/Geometry/Shapes/taperedCylinderShape.hpp"
 #include "Scene/Geometry/boundingBox.hpp"
+#include "Scene/Geometry/bounds.hpp"
 #include "Scene/Geometry/geometry.hpp"
 #include "Scene/Geometry/rigidbody.hpp"
 #include "Scene/cameraMatrices.hpp"
@@ -465,7 +467,7 @@ inline auto DrawTree(flecs::entity parent) -> void {
   auto *worldBounds = parent.try_get_mut<WorldBounds>();
 
   if (worldBounds != nullptr) {
-    Renderer::RendererInstance.GetLineDrawer().OverlayWireframeBox(worldBounds->Bounds.Min, worldBounds->Bounds.Max, {0.7F, 0.7F, 0.7F, 1.0F}, 2.0F);
+    Renderer::RendererInstance.GetLineDrawer().OverlayWireframeBox(worldBounds->BoxBounds.Min, worldBounds->BoxBounds.Max, {0.7F, 0.7F, 0.7F, 1.0F}, 2.0F);
   }
 
   parent.children([&](flecs::entity child) -> void { DrawTree(child); });
@@ -560,7 +562,7 @@ auto DrawSceneHierarchy(const Ref<Engine::Scene> &scene) -> Error {
         continue;
       }
 
-      Renderer::RendererInstance.GetLineDrawer().OverlayWireframeBox(worldBounds->Bounds.Min, worldBounds->Bounds.Max, {0.7F, 0.7F, 0.7F, 1.0F}, 2.0F);
+      Renderer::RendererInstance.GetLineDrawer().OverlayWireframeBox(worldBounds->BoxBounds.Min, worldBounds->BoxBounds.Max, {0.7F, 0.7F, 0.7F, 1.0F}, 2.0F);
 
       if (DrawBoundsRecursively) {
         DrawTree(entity);

@@ -61,7 +61,7 @@ struct RendertargetDescriptorHash {
 };
 
 struct RenderTargetManager {
-  auto GetRendertarget(const struct ::Graphics::GraphicsContext &context, const RendertargetDescriptor &descriptor) -> Result<RendertargetHandle>;
+  auto GetRendertarget(const struct ::Graphics::GraphicsContext &context, const RendertargetDescriptor &descriptor) -> Result<RendertargetHandle *>;
   auto ReleaseRendertarget(const Ref<::Graphics::Texture> &texture) -> Result<bool>;
   auto ReleaseRendertargets(const std::vector<Ref<::Graphics::Texture>> &textures) -> Result<bool>;
 

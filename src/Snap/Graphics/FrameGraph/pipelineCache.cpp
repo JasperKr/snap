@@ -2,6 +2,7 @@
 #include "Graphics/allocations.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Libraries/vma.hpp"
+#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 
 namespace Graphics {
@@ -11,7 +12,10 @@ constexpr size_t PipelineCacheSize = 512UL;
 auto PipelineCache::Initialize(const GraphicsContext &context) -> Error {
   cache = std::move(LRUCache<StateKey, VkPipeline, StateKeyHash>(PipelineCacheSize, [](const StateKey &key, VkPipeline &value) -> void {
     ScheduleDestruction<VkPipeline>(
-        [](const GraphicsContext &context, VkPipeline &pipeline) -> auto { vkDestroyPipeline(context.device, pipeline, GetAllocationCallbacks()); },
+        [](const GraphicsContext &context, VkPipeline &pipeline) -> auto {
+          PrintWarning("Destroy pipeline");
+          vkDestroyPipeline(context.device, pipeline, GetAllocationCallbacks());
+        },
         Graphics::SemaphoreManager::GetSemaphoreValue(), value);
   }));
 

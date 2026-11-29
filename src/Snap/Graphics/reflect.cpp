@@ -402,9 +402,6 @@ auto ReflectShader(const Graphics::GraphicsContext &context, Shader &shader) -> 
   auto *globalParamsLayout = shader.programLayout->getGlobalParamsVarLayout();
   CHECK_ERR(shader.reflection.ConstructUBOStruct(globalParamsLayout->getBindingSpace(), globalParamsLayout->getBindingIndex()));
 
-  PrintInfo("Shader: {}, Calculated: {}, Slang: {}", shader.moduleName, shader.reflection.globalBufferFormat.GetStride(),
-            shader.programLayout->getGlobalConstantBufferSize());
-
   ERR_ASSERT(shader.reflection.globalBufferFormat.GetStride() == shader.programLayout->getGlobalConstantBufferSize());
 
   return {};

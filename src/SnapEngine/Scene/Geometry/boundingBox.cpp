@@ -327,4 +327,8 @@ const ::LuaWrap::LuaClass BoundingBoxClass = {.Name = "BoundingBox",
                                                   {"intersectInPlace", LuaBoundingBox::IntersectInPlace},
                                               }};
 
+auto BoundingBox::Reset() -> void {
+  Min = Math::Vec3(std::numeric_limits<float>::max());
+  Max = Math::Vec3(std::numeric_limits<float>::lowest());
+}
 } // namespace Engine

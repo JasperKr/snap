@@ -154,17 +154,18 @@ auto RendertargetHandle::GetTexture() -> Ref<Graphics::Texture> {
   }
 
   assert(false);
+
+  return {};
 }
 
 auto RendertargetHandle::GetTexture(const Graphics::GraphicsContext &context, VkImageSubresourceRange range) -> Result<Ref<Graphics::Texture>> {
   Ref<Graphics::Texture> view;
 
   for (auto &existingView : views) {
-    if (!ImageSubresourceRangeEquality(existingView->subresourceRange, range)) {
-      continue;
+    if (ImageSubresourceRangeEquality(existingView->subresourceRange, range)) {
+      view = existingView;
+      break;
     }
-
-    view = existingView;
   }
 
   if (view == nullptr) {
@@ -179,14 +180,14 @@ auto RendertargetHandle::GetTexture(const Graphics::GraphicsContext &context, Vk
 }
 
 auto RenderTargetManager::GetRendertarget(const struct ::Graphics::GraphicsContext &context, const RendertargetDescriptor &descriptor)
-    -> Result<RendertargetHandle> {
+    -> Result<RendertargetHandle *> {
   // First try to find an exact match.
   for (auto &entry : Rendertargets) {
     if (entry.originalDescriptor == descriptor && !entry.inUse) {
       entry.inUse = true;
       entry.lastUsedFrame = Graphics::GetCurrentGraphicsContext()->currentFrame;
       entry.handle.descriptor = descriptor;
-      return entry.handle;
+      return &entry.handle;
     }
   }
 
@@ -234,7 +235,7 @@ auto RenderTargetManager::GetRendertarget(const struct ::Graphics::GraphicsConte
       bestEntry->handle.views.emplace_back(view);
     }
 
-    return bestEntry->handle;
+    return &bestEntry->handle;
   }
 
   // This might look a bit strange;
@@ -288,7 +289,7 @@ auto RenderTargetManager::GetRendertarget(const struct ::Graphics::GraphicsConte
                                                   }));
   Rendertargets.back().handle.views.emplace_back(view);
 
-  return Rendertargets.back().handle;
+  return &Rendertargets.back().handle;
 }
 
 auto RenderTargetManager::ReleaseRendertarget(const Ref<::Graphics::Texture> &texture) -> Result<bool> {

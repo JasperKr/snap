@@ -4,6 +4,7 @@
 #include "Graphics/FrameGraph/virtualState.hpp"
 #include "Graphics/FrameGraph/vulkanResource.hpp"
 #include "Graphics/graphics.hpp"
+#include "Modules/console.hpp"
 #ifndef NDEBUG
 #include "Graphics/renderState.hpp"
 #endif
@@ -60,6 +61,8 @@ enum class CommandType : uint8_t {
   vkCmdDrawMeshTasksIndirectCount,
   vkCmdDispatch,
   vkCmdDispatchIndirect,
+  vkCmdClearAttachments,
+
   vkCmdBlitImage,
 
   vkCmdCopyBuffer,
@@ -75,7 +78,6 @@ enum class CommandType : uint8_t {
   vkCmdResetQueryPool,
   vkCmdWriteAccelerationStructuresPropertiesKHR,
 
-  vkCmdClearAttachments,
   vkCmdPipelineBarrier2,
 
   renderPass, // If this is no longer the last element, update in VirtualCommandBuffer::Initialize
@@ -93,6 +95,8 @@ static const Utils::EnumStringHelper<CommandType> CommandTypeEnumHelper{{
     "vkCmdDrawMeshTasksIndirectCount",
     "vkCmdDispatch",
     "vkCmdDispatchIndirect",
+    "vkCmdClearAttachments",
+
     "vkCmdBlitImage",
 
     "vkCmdCopyBuffer",
@@ -108,7 +112,6 @@ static const Utils::EnumStringHelper<CommandType> CommandTypeEnumHelper{{
     "vkCmdResetQueryPool",
     "vkCmdWriteAccelerationStructuresPropertiesKHR",
 
-    "vkCmdClearAttachments",
     "vkCmdPipelineBarrier2",
 
     "renderPass",

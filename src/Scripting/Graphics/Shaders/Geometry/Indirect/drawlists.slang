@@ -25,8 +25,8 @@ public struct Meshlet {
   public uint VertexCount;
   public uint PrimitiveCount;
 
-  public uint32_t Indices[64];
-  public uint8_t3 LocalIndices[126];
+  public uint32_t Vertices[64];
+  public uint8_t3 Indices[126];
 };
 
 // A mesh is part of one buffer, lod's are ranges into that buffer
@@ -43,55 +43,46 @@ public struct Lod {
   // If a range is set to < 0, the object is culled.
   public float LodAreaRange[MaxLods];
 
-  public float4 BoundsMin;
-  public float4 BoundsMax;
+  public float4 Bounds;
 
-  public float4 CalculateScreenSpaceBounds(float3 bmin, float3 bmax) {
-    float4 minAndMax = float4(1.0, 1.0, 0.0, 0.0);
+  public bool ScreenSpaceBounds(float3 pos, out float4 aabb) {
+    if (pos.z < Bounds.w + CameraData[0].Near) {
+      aabb = float4(0.5);
+      return false;
+    }
 
-    float2 point = CameraData[0].ProjectToClip(float3(bmin.x, bmin.y, bmin.z)).xy;
-    minAndMax.xy = min(minAndMax.xy, point);
-    minAndMax.zw = max(minAndMax.zw, point);
+    float3 cr = pos.xyz * Bounds.w;
+    float czr2 = pos.z * pos.z - Bounds.w * Bounds.w;
 
-    point = CameraData[0].ProjectToClip(float3(bmax.x, bmin.y, bmin.z)).xy;
-    minAndMax.xy = min(minAndMax.xy, point);
-    minAndMax.zw = max(minAndMax.zw, point);
+    float vx = sqrt(pos.x * pos.x + czr2);
+    float minx = (vx * pos.x - cr.z) / (vx * pos.z + cr.x);
+    float maxx = (vx * pos.x + cr.z) / (vx * pos.z - cr.x);
 
-    point = CameraData[0].ProjectToClip(float3(bmin.x, bmax.y, bmin.z)).xy;
-    minAndMax.xy = min(minAndMax.xy, point);
-    minAndMax.zw = max(minAndMax.zw, point);
+    float vy = sqrt(pos.y * pos.y + czr2);
+    float miny = (vy * pos.y - cr.z) / (vy * pos.z + cr.y);
+    float maxy = (vy * pos.y + cr.z) / (vy * pos.z - cr.y);
 
-    point = CameraData[0].ProjectToClip(float3(bmax.x, bmax.y, bmin.z)).xy;
-    minAndMax.xy = min(minAndMax.xy, point);
-    minAndMax.zw = max(minAndMax.zw, point);
+    aabb = float4(minx * CameraData[0].ProjectionMatrix._m00, miny * CameraData[0].ProjectionMatrix._m11, maxx * CameraData[0].ProjectionMatrix._m00,
+                  maxy * CameraData[0].ProjectionMatrix._m11);
+    // clip space -> uv space
+    aabb = aabb.xwzy * float4(0.5f, -0.5f, 0.5f, -0.5f) + float4(0.5f);
 
-    point = CameraData[0].ProjectToClip(float3(bmin.x, bmin.y, bmax.z)).xy;
-    minAndMax.xy = min(minAndMax.xy, point);
-    minAndMax.zw = max(minAndMax.zw, point);
-
-    point = CameraData[0].ProjectToClip(float3(bmax.x, bmin.y, bmax.z)).xy;
-    minAndMax.xy = min(minAndMax.xy, point);
-    minAndMax.zw = max(minAndMax.zw, point);
-
-    point = CameraData[0].ProjectToClip(float3(bmin.x, bmax.y, bmax.z)).xy;
-    minAndMax.xy = min(minAndMax.xy, point);
-    minAndMax.zw = max(minAndMax.zw, point);
-
-    point = CameraData[0].ProjectToClip(float3(bmax.x, bmax.y, bmax.z)).xy;
-    minAndMax.xy = min(minAndMax.xy, point);
-    minAndMax.zw = max(minAndMax.zw, point);
-
-    return minAndMax;
+    return true;
   }
 
-  public float CalculateScreenSpaceArea(float3 bmin, float3 bmax) {
-    float4 bounds = CalculateScreenSpaceBounds(bmin, bmax);
+  public float CalculateScreenSpaceArea(float3 pos) {
+    float4 bounds;
+    bool visible = ScreenSpaceBounds(pos, bounds);
     float2 size = bounds.zw - bounds.xy;
-    return saturate(size.x * size.y);
+    return visible ? saturate(size.x * size.y) : 0.0;
   }
 
-  public int CalculateLODIndex(float3 bmin, float3 bmax) {
-    float area = CalculateScreenSpaceArea(bmin, bmax);
+  public int CalculateLODIndex(float3 pos) {
+    float area = CalculateScreenSpaceArea(pos);
+    if (area == 0.0) {
+      return -1;
+    }
+
     float previous = 1.0;
 
     for (int i = 0; i < MaxLods; i++) {
@@ -122,7 +113,6 @@ public struct Mesh {
 public struct DrawItem {
   public StructuredBuffer<Vertex>.Handle Vertices;
   public StructuredBuffer<Meshlet>.Handle Meshlets;
-
   public StructuredBuffer<CullData>.Handle MeshletCullData;
   uint2 padding0;
 
@@ -142,25 +132,11 @@ public struct DrawItem {
 };
 
 public struct CullData {
-  uint4 Data;
+  public float3 BoundingSpherePosition;
+  public float BoundingSphereRadius;
 
-  public half3 GetPosition() {
-    half2 xy = unpackHalf2x16ToHalf(Data.x);
-    half z = unpackHalf2x16ToHalf(Data.y).x;
-    return half3(xy, z);
-  }
+  public float3 ConePosition;
+  uint ConeData;
 
-  public half GetRadius() { return unpackHalf2x16ToHalf(Data.y).y; }
-  public half4 GetCone() { return unpackSnorm4x8ToHalf(Data.z); }
+  public half4 GetCone() { return unpackSnorm4x8ToHalf(ConeData); }
 };
-
-public void TransformBounds(inout float3 bmin, inout float3 bmax, float4x4 transform) {
-  float3 center = (bmin + bmax) * 0.5F;
-  float3 extents = (bmax - bmin) * 0.5F;
-
-  float3 worldCenter = mul(float4(center, 1.0F), transform).xyz;
-  float3 worldExtents = mul(float4(extents, 0.0F), abs(transform)).xyz;
-
-  bmin = worldCenter - worldExtents;
-  bmax = worldCenter + worldExtents;
-}

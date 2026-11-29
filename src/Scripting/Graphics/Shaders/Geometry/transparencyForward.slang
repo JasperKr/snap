@@ -12,13 +12,13 @@ import Indirect.meshletPayload;
 
 uniform uint FrameRandomState;
 
-struct VertexStageOutput {
+struct MeshStageOutput {
   float4 sv_position : SV_Position;
+  float3 worldPos : WORLDPOSITION;
   float3 normal : NORMAL;
   float4 tangent : TANGENT;
   float2 tex_coord : TEXCOORDS;
   float4 color : COLOR;
-  float4 currentClip : CURRENT_CLIP;
   float4 previousClip : PREV_CLIP;
   uint meshIndex : MESHIDX;
 };
@@ -28,7 +28,7 @@ uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 [shader("mesh")]
 [numthreads(128, 1, 1)]
 [outputtopology("triangle")]
-void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices VertexStageOutput vertices[64],
+void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126], out primitives uint primdata[126]) {
 
   uint meshletIndex = payload.MeshletOffset[group];
@@ -46,14 +46,14 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
   Transform transform = GetModelTransform(item.TransformIndex);
 
   if (instance < meshlet.VertexCount) {
-    uint vertexIndex = meshlet.Indices[instance];
+    uint vertexIndex = meshlet.Vertices[instance];
     Vertex vertex = item.Vertices[vertexIndex];
 
-    VertexStageOutput outVtx;
+    MeshStageOutput outVtx;
 
     float4 worldPos = mul(float4(vertex.Position, 1.0), transform.ModelMatrix);
+    outVtx.worldPos = worldPos.xyz;
     outVtx.sv_position = mul(CameraData[0].ViewProjectionMatrix, worldPos);
-    outVtx.currentClip = outVtx.sv_position;
     outVtx.previousClip = mul(CameraData[1].ViewProjectionMatrix, worldPos);
 
     float3x3 NormalMatrix = float3x3(transform.NormalMatrix);
@@ -72,27 +72,16 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
   }
 
   if (instance < meshlet.PrimitiveCount) {
-    triangles[instance] = meshlet.LocalIndices[instance];
+    triangles[instance] = meshlet.Indices[instance];
   }
 }
 
-struct FragmentInput {
-  float3 WorldPosition : WORLDPOSITION;
-  float3 normal : NORMAL;
-  float4 tangent : TANGENT;
-  float2 tex_coord : TEXCOORDS;
-  float4 color : COLOR;
-  bool isFrontFace : SV_IsFrontFace;
-  float4 screenCoords : SV_Position;
-  uint meshIndex : MESHIDX;
-};
-
 [shader("fragment")]
-float4 fragmentMain(FragmentInput input) {
+float4 fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontFace) {
   float3 normal = normalize(input.normal);
   float4 tangent = float4(normalize(input.tangent.xyz), input.tangent.w);
 
-  if (!input.isFrontFace) {
+  if (!isFrontFace) {
     normal = -normal;
     tangent.xyz = -tangent.xyz;
   }
@@ -131,18 +120,17 @@ float4 fragmentMain(FragmentInput input) {
   pixel.PerceptualRoughness = perceptualRoughness;
   pixel.Fresnel0 = ComputeFresnel0(albedo, metallic, reflectance);
 
-  float3 viewDir = normalize(CameraData[0].Position - input.WorldPosition);
+  float3 viewDir = normalize(CameraData[0].Position - input.worldPos);
 
   pixel.NoV = ClampNoV(dot(normal, viewDir));
   pixel.LambdaV = ComputeLambdaV(pixel.Roughness, pixel.NoV);
 
-  uint2 screenCoords = uint2(input.screenCoords.xy);
   float3 direct = float3(0.0);
 
   for (int i = 0; i < DirectionalLightCount; i++) {
     var light = DirectionalLights.Load(i);
 
-    direct += light.GetIntensityAt(input.WorldPosition, pixel, viewDir);
+    direct += light.GetIntensityAt(input.worldPos, pixel, viewDir);
   }
 
   float3 E = prefilteredDFG(pixel.PerceptualRoughness, pixel.Fresnel0, pixel.NoV);

@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <functional>
 #include <list>
 #include <type_traits>
@@ -119,6 +120,7 @@ public:
   }
 
   [[nodiscard]] auto size() const -> size_t { return m_map.size(); }
+  [[nodiscard]] auto capacity() const -> size_t { return m_capacity; }
 
   // Begin iterator (most recently used)
   auto begin() -> iterator { return m_list.begin(); }

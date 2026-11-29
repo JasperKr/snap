@@ -5,6 +5,7 @@
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Scene/Geometry/boundingBox.hpp"
+#include "Scene/Geometry/bounds.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
@@ -13,6 +14,7 @@
 #include "Wrap/wrap_engine.hpp"
 #include "lua.hpp"
 #include "renderer.hpp"
+#include <cmath>
 #include <imgui.h>
 #include <vulkan/vulkan_core.h>
 
@@ -59,7 +61,10 @@ auto LuaVolume::Create(lua_State *state) -> int {
   volumeEntity.add<Volume>();
   volumeEntity.add<Userdata>();
   volumeEntity.add<Transform>();
-  volumeEntity.set<LocalBounds>(LocalBounds{Math::Vec3{-0.5, -0.5, -0.5}, Math::Vec3{0.5, 0.5, 0.5}});
+  volumeEntity.set<LocalBounds>(LocalBounds{
+      .SphereBounds{.Center = Math::Vec3{0.0, 0.0, 0.0}, .Radius = Math::Vec3{0.5, 0.5, 0.5}.Length()},
+      .BoxBounds{.Min = Math::Vec3{-0.5, -0.5, -0.5}, .Max = Math::Vec3{0.5, 0.5, 0.5}},
+  });
   volumeEntity.add<WorldBounds>();
   volumeEntity.set<DisplayName>({name});
 

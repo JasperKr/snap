@@ -40,7 +40,7 @@ namespace Graphics {
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
 thread_local std::unordered_map<VkShaderModule, BoundState> BoundStates;
 
-static const uint32_t MaxConcurrentSlangSessionCount = 1;
+static const uint32_t MaxConcurrentSlangSessionCount = 6;
 
 static std::vector<slang::IGlobalSession *> SessionStorage; // For destruction
 static std::vector<slang::IGlobalSession *> UnusedGlobalSlangSessions;

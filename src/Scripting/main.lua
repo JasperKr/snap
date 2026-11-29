@@ -111,7 +111,7 @@ function snap.draw()
       snap.event.quit()
       return
     end
-    if snap.timer.getTime() - startTime > 10 then
+    if snap.timer.getTime() - startTime > 30 then
       error("Timeout")
     end
 

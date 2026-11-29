@@ -4,27 +4,12 @@
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Wrap/wrap.hpp"
-#include "Wrap/wrap_engine.hpp"
 #include "renderer.hpp"
 #include <imgui.h>
 
 namespace Engine {
 
-auto Geometry::DrawGUI(flecs::entity entity) const -> void {
-  if (mesh.isValid()) {
-    ImGui::Text("Mesh: %p", mesh.get());
-  } else {
-    ImGui::Text("Mesh: None");
-  }
-}
-
-auto LuaGeometry::GetMesh(lua_State *state) -> int {
-  auto *entity = LUA_CK_NULL(::LuaWrap::EntityFromLua(state, 1));
-  auto geometry = entity->get<Geometry>();
-
-  ::LuaWrap::PushObject(state, Graphics::Mesh::GetType(), geometry.mesh.get());
-  return 1;
-}
+auto Geometry::DrawGUI(flecs::entity entity) const -> void {}
 
 auto LuaGeometry::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
@@ -39,7 +24,6 @@ auto LuaGeometry::Create(lua_State *state) -> int {
   uint32_t meshIndex = LUA_CK_RES(renderer.MeshAllocator.Allocate());
 
   entity.set<Geometry>(Geometry{
-      .mesh = mesh,
       .transformIndex = static_cast<uint32_t>(transformIndex / renderer.TransformAllocator.itemSize),
       .meshIndex = static_cast<uint32_t>(meshIndex / renderer.MeshAllocator.itemSize),
   });
@@ -52,11 +36,10 @@ auto LuaGeometry::Create(lua_State *state) -> int {
 }
 
 const ::LuaWrap::LuaComponent GeometryComponent = {{
-    {"getMesh", LuaGeometry::GetMesh},
     {"create", LuaGeometry::Create},
 }};
 
-Geometry::~Geometry() {
+auto Geometry::Destroy() const -> void {
   auto &renderer = Renderer::RendererInstance;
 
   if (transformIndex != UINT32_MAX) {

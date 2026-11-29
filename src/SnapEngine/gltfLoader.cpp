@@ -1,7 +1,7 @@
 #include "gltfLoader.hpp"
+#include "Graphics/buffer.hpp"
 #include "Graphics/format.hpp"
 #include "Graphics/graphicsContext.hpp"
-#include "Graphics/mesh.hpp"
 #include "Graphics/texture.hpp"
 #include "Graphics/vertexformat.hpp"
 #include "Modules/Math/vector.hpp"
@@ -11,7 +11,8 @@
 #include "Modules/filesystem.hpp"
 #include "Modules/imageData.hpp"
 #include "Modules/object.hpp"
-#include "Scene/Geometry/boundingBox.hpp"
+#include "Scene/Geometry/boundingSphere.hpp"
+#include "Scene/Geometry/bounds.hpp"
 #include "Scene/Geometry/geometry.hpp"
 #include "Scene/Geometry/levelOfDetail.hpp"
 #include "Scene/node.hpp"
@@ -44,6 +45,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -79,7 +81,28 @@ inline auto GetUniqueName(const std::string &baseName) -> std::string {
 
 inline auto GetUniqueName(const char *baseName) -> std::string { return GetUniqueName(std::string(baseName)); }
 
-using DataIndex = size_t;
+struct VertexData {
+  float position[3]; // NOLINT
+  float texcoord[2]; // NOLINT
+  uint32_t normal;
+  uint32_t tangent;
+  uint32_t color;
+};
+
+struct MeshLoadInfo {
+  std::vector<VertexData> Vertices;
+  std::vector<uint8_t> Indices;
+
+  std::vector<meshopt_Meshlet> Meshlets;
+  std::vector<meshopt_Bounds> MeshletsBounds;
+  std::vector<uint32_t> MeshletVertices;
+  std::vector<uint8_t> MeshletTriangles;
+
+  VkIndexType IndexType;
+  std::string Name;
+  flecs::entity Parent;
+  fastgltf::OptionalWithFlagValue<unsigned long> MaterialIndex;
+};
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 static fastgltf::Parser Parser = fastgltf::Parser(Extensions);
@@ -684,25 +707,28 @@ static auto ResolveVertexIndex(const MikkUserData &data, int faceIndex, int vert
   }
 }
 
-inline auto GenerateVertexTangents(const Graphics::VertexFormat &format, std::vector<uint8_t> &existingData, const std::vector<uint8_t> &indices,
-                                   VkIndexType indexType) -> void {
+struct Attribute {
+  std::string name;
+  VkFormat format;
+  uint32_t offset;
+};
+
+static const auto attributes = std::array<Attribute, 5>{
+    Attribute{.name = "POSITION", .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = 0},
+    Attribute{.name = "TEXCOORD_0", .format = VK_FORMAT_R32_UINT, .offset = 12},
+    Attribute{.name = "NORMAL", .format = VK_FORMAT_R32G32_SFLOAT, .offset = 16},
+    Attribute{.name = "TANGENT", .format = VK_FORMAT_R32_UINT, .offset = 24},
+    Attribute{.name = "COLOR_0", .format = VK_FORMAT_R32_UINT, .offset = 28},
+};
+
+inline auto GenerateVertexTangents(std::vector<VertexData> &existingData, const std::vector<uint8_t> &indices, VkIndexType indexType) -> void {
   ZoneScoped;
 
-  const auto *positionAttribute = format.GetAttribute("POSITION");
-  const auto *normalAttribute = format.GetAttribute("NORMAL");
-  const auto *texcoordAttribute = format.GetAttribute("TEXCOORD_0");
-  const auto *tangentAttribute = format.GetAttribute("TANGENT");
-
-  if (positionAttribute == nullptr || normalAttribute == nullptr || texcoordAttribute == nullptr || tangentAttribute == nullptr) {
+  if (existingData.empty()) {
     return;
   }
 
-  const size_t stride = format.GetStride(0);
-  if (stride == 0 || existingData.empty()) {
-    return;
-  }
-
-  const size_t vertexCount = existingData.size() / stride;
+  const size_t vertexCount = existingData.size();
   if (vertexCount == 0) {
     return;
   }
@@ -725,15 +751,15 @@ inline auto GenerateVertexTangents(const Graphics::VertexFormat &format, std::ve
     }
   }
 
-  MikkUserData userData{.vertexData = existingData.data(),
+  MikkUserData userData{.vertexData = reinterpret_cast<uint8_t *>(existingData.data()), // NOLINT
                         .indexData = indices.empty() ? nullptr : indices.data(),
-                        .vertexStride = stride,
+                        .vertexStride = sizeof(VertexData),
                         .vertexCount = vertexCount,
                         .indexCount = indexCount,
-                        .positionOffset = positionAttribute->offset,
-                        .normalOffset = normalAttribute->offset,
-                        .texcoordOffset = texcoordAttribute->offset,
-                        .tangentOffset = tangentAttribute->offset,
+                        .positionOffset = attributes.at(0).offset,
+                        .normalOffset = attributes.at(1).offset,
+                        .texcoordOffset = attributes.at(2).offset,
+                        .tangentOffset = attributes.at(3).offset,
                         .indexType = indexType};
 
   SMikkTSpaceInterface mikkInterface{};
@@ -804,13 +830,11 @@ inline auto GenerateVertexTangents(const Graphics::VertexFormat &format, std::ve
 }
 
 // NOLINTNEXTLINE
-inline auto FillVertexDataDefaults(const Graphics::VertexFormat &format, const fastgltf::Asset &asset, const fastgltf::Primitive &primitive,
-                                   std::vector<uint8_t> &existingData, const std::vector<uint8_t> &indices, VkIndexType indexType) -> void {
-
-  auto stride = format.GetStride(0);
+inline auto FillVertexDataDefaults(const fastgltf::Asset &asset, const fastgltf::Primitive &primitive, std::vector<VertexData> &existingData,
+                                   const std::vector<uint8_t> &indices, VkIndexType indexType) -> void {
 
   // Check for missing attributes and fill with defaults if needed.
-  for (const auto &component : format.GetAttributes()) {
+  for (const auto &component : attributes) {
     bool hasAttribute = false;
     for (const auto &[semantic, accessorIndex] : primitive.attributes) {
       auto semanticView = std::string_view(semantic);
@@ -825,25 +849,21 @@ inline auto FillVertexDataDefaults(const Graphics::VertexFormat &format, const f
     }
 
     if (component.name == "COLOR_0") {
-      // Fill missing vertex colors with white (1,1,1,1).
-      uint32_t whiteColor = ~0U; // RGBA packed white
-      for (size_t vertex = 0; vertex < existingData.size() / stride; ++vertex) {
-        auto vert = existingData.data() + vertex * stride; // NOLINT
-        memcpy(vert + component.offset, &whiteColor,       // NOLINT
-               sizeof(uint32_t));
+      for (auto &vertex : existingData) {
+        vertex.color = 0xFFFFFFFFU;
       }
     }
 
     if (component.name == "TANGENT") {
       // Generate tangents if missing.
-      GenerateVertexTangents(format, existingData, indices, indexType);
+      GenerateVertexTangents(existingData, indices, indexType);
     }
   }
 }
 
 inline auto // NOLINTNEXTLINE
-LoadVertexData(const Graphics::VertexFormat &format, const fastgltf::Asset &asset, const fastgltf::Primitive &primitive, const std::vector<uint8_t> &indices,
-               VkIndexType indexType) -> Result<std::vector<uint8_t>> {
+LoadVertexData(const fastgltf::Asset &asset, const fastgltf::Primitive &primitive, const std::vector<uint8_t> &indices, VkIndexType indexType)
+    -> Result<std::vector<VertexData>> {
   ZoneScoped;
 
   if (primitive.attributes.empty()) {
@@ -853,18 +873,15 @@ LoadVertexData(const Graphics::VertexFormat &format, const fastgltf::Asset &asse
   // Determine vertex count from first accessor.
   const size_t vertexCount = asset.accessors.at(primitive.attributes.begin()->accessorIndex).count;
 
-  // Compute output stride from the vertex format.
-  const size_t outputStride = format.GetStride(0);
-
-  std::vector<uint8_t> result(vertexCount * outputStride, 0);
+  std::vector<VertexData> result(vertexCount);
 
   for (const auto &[semantic, accessorIndex] : primitive.attributes) {
     const fastgltf::Accessor &accessor = asset.accessors.at(accessorIndex);
     std::string_view semanticView(semantic);
 
     // Find matching vertex component in format.
-    const Graphics::VertexComponent *attribute = nullptr;
-    for (const auto &component : format.GetAttributes()) {
+    const Attribute *attribute = nullptr;
+    for (const auto &component : attributes) {
       if (component.name == semanticView) {
         attribute = &component;
         break;
@@ -928,8 +945,8 @@ LoadVertexData(const Graphics::VertexFormat &format, const fastgltf::Asset &asse
                                 semanticView, srcElementSize, dstElementSize);
     }
 
-    auto resultSize = result.size();
-    auto finalWriteSize = ((vertexCount - 1) * outputStride) + dstOffset + dstElementSize;
+    auto resultSize = result.size() * sizeof(VertexData);
+    auto finalWriteSize = ((vertexCount - 1) * sizeof(VertexData)) + dstOffset + dstElementSize;
     if (finalWriteSize > resultSize) {
       return Error::Unexpectedf("Output buffer too small for attribute {}: need {}, have {}", semanticView, finalWriteSize, resultSize);
     }
@@ -940,12 +957,12 @@ LoadVertexData(const Graphics::VertexFormat &format, const fastgltf::Asset &asse
       converter = converterIter->second;
     }
 
-    auto *__restrict resultData = result.data();
+    auto *__restrict resultData = reinterpret_cast<uint8_t *>(result.data()); // NOLINT
     auto *__restrict spanData = span.data();
 
     for (size_t value = 0; value < vertexCount; ++value) {
       const uint8_t *srcPtr = spanData + value * srcStride + accessor.byteOffset; // NOLINT
-      uint8_t *dstPtr = resultData + value * outputStride + dstOffset;            // NOLINT
+      uint8_t *dstPtr = resultData + value * sizeof(VertexData) + dstOffset;      // NOLINT
 
       if (needsNormalize) {
         NormalizeAttribute(srcPtr, dstPtr, accessor.componentType, componentCount);
@@ -959,7 +976,7 @@ LoadVertexData(const Graphics::VertexFormat &format, const fastgltf::Asset &asse
     }
   }
 
-  FillVertexDataDefaults(format, asset, primitive, result, indices, indexType);
+  FillVertexDataDefaults(asset, primitive, result, indices, indexType);
 
   return result;
 }
@@ -986,7 +1003,7 @@ inline auto LoadIndexData(const fastgltf::Asset &asset, const fastgltf::Primitiv
                                   finalLength);
 }
 
-template <typename IndexT> void OptimizeMesh(std::span<IndexT> indices, std::vector<uint8_t> &vertices, size_t vertexCount, size_t vertexStride) {
+template <typename IndexT> void OptimizeMesh(std::span<IndexT> indices, std::vector<VertexData> &vertices, size_t vertexCount, size_t vertexStride) {
   ZoneScoped;
 
   size_t indexCount = indices.size();
@@ -1062,132 +1079,172 @@ auto DeinterleaveVertexData(const std::vector<uint8_t> &interleavedData) -> std:
   return {positionData, texcoordData, normalTangentData, colorData};
 }
 
-using Comp = Graphics::VertexComponent;
-
-static const std::vector<Comp> InitialVertexComponents = {Comp{.name = "POSITION", .location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT},
-                                                          Comp{.name = "TEXCOORD_0", .location = 1, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT},
-                                                          Comp{.name = "NORMAL", .location = 2, .binding = 0, .format = VK_FORMAT_R32_UINT},
-                                                          Comp{.name = "TANGENT", .location = 3, .binding = 0, .format = VK_FORMAT_R32_UINT},
-                                                          Comp{.name = "COLOR_0", .location = 4, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UNORM}};
-
-struct VertexData {
-  float position[3]; // NOLINT
-  float texcoord[2]; // NOLINT
-  uint32_t normal;
-  uint32_t tangent;
-  uint32_t color;
-};
-
-static const Graphics::VertexFormat SeparateVertexFormat = [] -> auto {
-  std::vector<Comp> comps = InitialVertexComponents;
-  for (auto comp : comps) {
-    comp.location = 0;
-  }
-
-  comps.at(0).binding = 0; // POSITION
-  comps.at(1).binding = 1; // TEXCOORD_0
-  comps.at(2).binding = 2; // NORMAL + TANGENT
-  comps.at(3).binding = 2; // NORMAL + TANGENT
-  comps.at(4).binding = 3; // COLOR_0
-
-  return Graphics::VertexFormat(comps);
-}();
-
-static const Graphics::VertexFormat InitialVertexFormat = [] -> auto { return Graphics::VertexFormat(InitialVertexComponents); }();
-
-struct MeshLoadInfo {
-  std::vector<uint8_t> Vertices;
-  std::vector<uint8_t> Indices;
-
-  VkIndexType IndexType;
-  std::string Name;
-  flecs::entity Parent;
-  fastgltf::OptionalWithFlagValue<unsigned long> MaterialIndex;
-
-  // Only set after calling OptimiseMesh
-  std::vector<std::vector<uint8_t>> DeinterleavedData;
-};
-
 inline auto OptimiseMesh(MeshLoadInfo &info) {
   ZoneScoped;
 
-  auto stride = InitialVertexFormat.GetStride(0);
-  auto vertexCount = info.Vertices.size() / stride;
+  auto vertexCount = info.Vertices.size();
 
   switch (info.IndexType) {
   case VK_INDEX_TYPE_UINT8:
     OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint8_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint8_t)), info.Vertices, vertexCount, stride);
+        std::span(reinterpret_cast<uint8_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint8_t)), info.Vertices, vertexCount, sizeof(VertexData));
     break;
   case VK_INDEX_TYPE_UINT16:
     OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint16_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint16_t)), info.Vertices, vertexCount, stride);
+        std::span(reinterpret_cast<uint16_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint16_t)), info.Vertices, vertexCount, sizeof(VertexData));
     break;
   case VK_INDEX_TYPE_UINT32:
     OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint32_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint32_t)), info.Vertices, vertexCount, stride);
+        std::span(reinterpret_cast<uint32_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint32_t)), info.Vertices, vertexCount, sizeof(VertexData));
     break;
   case VK_INDEX_TYPE_NONE_KHR:
   case VK_INDEX_TYPE_MAX_ENUM:
     break;
   }
 
-  info.DeinterleavedData = DeinterleaveVertexData(info.Vertices);
+  const size_t max_vertices = 64;
+  const size_t max_triangles = 126;
+  const float cone_weight = 0.25F;
+
+  size_t max_meshlets = meshopt_buildMeshletsBound(info.Indices.size(), max_vertices, max_triangles);
+
+  info.Meshlets.resize(max_meshlets);
+  info.MeshletVertices.resize(info.Indices.size());
+  info.MeshletTriangles.resize(info.Indices.size());
+
+  size_t meshlet_count =
+      meshopt_buildMeshlets(info.Meshlets.data(), info.MeshletVertices.data(), info.MeshletTriangles.data(), info.Indices.data(), info.Indices.size(),
+                            &info.Vertices[0].position[0], info.Vertices.size(), sizeof(VertexData), max_vertices, max_triangles, cone_weight);
+
+  const meshopt_Meshlet &last = info.Meshlets[meshlet_count - 1];
+
+  info.MeshletVertices.resize(last.vertex_offset + last.vertex_count);
+  info.MeshletTriangles.resize(last.triangle_offset + (last.triangle_count * 3));
+  info.Meshlets.resize(meshlet_count);
+
+  info.MeshletsBounds.reserve(info.Meshlets.size());
+
+  for (auto &meshlet : info.Meshlets) {
+    // meshopt_optimizeMeshlet(&info.MeshletVertices[meshlet.vertex_offset], &info.MeshletTriangles[meshlet.triangle_offset], meshlet.triangle_count,
+    //                         meshlet.vertex_count);
+
+    info.MeshletsBounds.emplace_back(meshopt_computeMeshletBounds(&info.MeshletVertices[meshlet.vertex_offset], &info.MeshletTriangles[meshlet.triangle_offset],
+                                                                  meshlet.triangle_count, &info.Vertices[0].position[0], info.Vertices.size(),
+                                                                  sizeof(VertexData)));
+  }
 }
 
 inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *world, MeshLoadInfo &info, const fastgltf::Asset &asset,
                      const std::string_view &basePath) -> Error {
   ZoneScoped;
 
-  std::vector<std::span<const uint8_t>> deinterleavedSpans;
-  deinterleavedSpans.reserve(info.DeinterleavedData.size());
-  for (const auto &data : info.DeinterleavedData) {
-    deinterleavedSpans.emplace_back(data.data(), data.size());
-  }
+  uint32_t transformIndex =
+      CHECK_RES(Engine::Renderer::RendererInstance.TransformAllocator.Allocate()) / Engine::Renderer::RendererInstance.TransformAllocator.itemSize;
+  uint32_t meshIndex = CHECK_RES(Engine::Renderer::RendererInstance.MeshAllocator.Allocate()) / Engine::Renderer::RendererInstance.MeshAllocator.itemSize;
 
-  Graphics::MeshCreationInfo meshCreationInfo{
-      .vertexFormat = &SeparateVertexFormat,
-      .vertexData = deinterleavedSpans,
-      .debugName = std::string(info.Name),
+  PrintInfo("Loading GLTF mesh: [{}, {}]; {}", transformIndex, meshIndex, info.Name);
+
+  auto verticesCreateInfo = Graphics::BufferCreationInfo{.size = info.Vertices.size() * sizeof(VertexData),
+                                                         .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
+                                                         .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                         .stagingBuffer = false,
+                                                         .persistentMapping = false,
+                                                         .debugName = "Meshlet vertices"};
+
+  auto vertexBuffer = CHECK_RES(Graphics::Buffer::Create(context, verticesCreateInfo));
+
+  auto vertexSpan = std::span<VertexData>(info.Vertices);
+  CHECK_ERR(vertexBuffer->SetData(context, vertexSpan));
+
+  struct Meshlet {
+    uint32_t VertexCount;
+    uint32_t PrimitiveCount;
+
+    std::array<uint32_t, 64> Vertices;
+    std::array<uint8_t, 126UL * 3> Indices;
   };
 
-  PrintInfo("Loading GLTF mesh: {}", info.Name);
+  std::vector<Meshlet> meshlets;
+  meshlets.reserve(info.Meshlets.size());
 
-  auto mesh = CHECK_RES(Graphics::Mesh::Create(context, meshCreationInfo));
+  for (const auto &meshletInfo : info.Meshlets) {
+    auto meshlet = Meshlet{
+        .VertexCount = meshletInfo.vertex_count,
+        .PrimitiveCount = meshletInfo.triangle_count,
+    };
 
-  if (!info.Indices.empty()) {
-    CHECK_ERR(mesh->SetIndices(context, info.Indices, info.IndexType));
+    memcpy(meshlet.Vertices.data(), &info.MeshletVertices.at(meshletInfo.vertex_offset), meshletInfo.vertex_count);
+    memcpy(meshlet.Indices.data(), &info.MeshletTriangles.at(meshletInfo.triangle_offset), meshletInfo.triangle_count);
+
+    meshlets.emplace_back(meshlet);
   }
 
-  CHECK_ERR(mesh->CreateBLAS(context, Engine::Renderer::RendererInstance.GetBLASPool()));
-  uint32_t transformIndex = CHECK_RES(Engine::Renderer::RendererInstance.TransformAllocator.Allocate());
-  uint32_t meshIndex = CHECK_RES(Engine::Renderer::RendererInstance.MeshAllocator.Allocate());
+  auto meshletsCreateInfo = Graphics::BufferCreationInfo{.size = info.Meshlets.size() * sizeof(Meshlet),
+                                                         .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
+                                                         .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                         .stagingBuffer = false,
+                                                         .persistentMapping = false,
+                                                         .debugName = "Meshlets"};
+
+  auto meshletBuffer = CHECK_RES(Graphics::Buffer::Create(context, meshletsCreateInfo));
+  auto meshletSpan = std::span<Meshlet>(meshlets);
+  CHECK_ERR(meshletBuffer->SetData(context, meshletSpan));
+
+  struct CullData {
+    explicit CullData(meshopt_Bounds bounds)
+        : BoundingSpherePosition(bounds.center[0], bounds.center[1], bounds.center[2]), BoundingSphereRadius(bounds.radius),
+          ConePosition(bounds.cone_apex[0], bounds.cone_apex[1], bounds.cone_apex[2]) {
+      auto axis_x = static_cast<int8_t>(std::lround(bounds.cone_axis[0] * 127.0F));
+      auto axis_y = static_cast<int8_t>(std::lround(bounds.cone_axis[1] * 127.0F));
+      auto axis_z = static_cast<int8_t>(std::lround(bounds.cone_axis[2] * 127.0F));
+      auto theta = static_cast<int8_t>(std::lround(bounds.cone_cutoff * 127.0F));
+
+      ConeData = (uint32_t)axis_x | (uint32_t)axis_y << 8U | (uint32_t)axis_z << 16U | (uint32_t)theta << 24U;
+    }
+
+    Math::Vec3 BoundingSpherePosition;
+    float BoundingSphereRadius{};
+
+    Math::Vec3 ConePosition;
+    uint ConeData{};
+  };
+
+  std::vector<CullData> meshletCullData;
+  meshletCullData.reserve(info.Meshlets.size());
+
+  for (const auto &bounds : info.MeshletsBounds) {
+    meshletCullData.emplace_back(bounds);
+  }
+
+  auto meshletCullDataCreateInfo = Graphics::BufferCreationInfo{.size = info.Meshlets.size() * sizeof(Meshlet),
+                                                                .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
+                                                                .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                                .stagingBuffer = false,
+                                                                .persistentMapping = false,
+                                                                .debugName = "Meshlet Cull data"};
+
+  auto meshletCullDataBuffer = CHECK_RES(Graphics::Buffer::Create(context, meshletCullDataCreateInfo));
+  auto meshletCullDataSpan = std::span<CullData>(meshletCullData);
+  CHECK_ERR(meshletCullDataBuffer->SetData(context, meshletCullDataSpan));
 
   info.Parent.set<Engine::Geometry>(Engine::Geometry{
-      .mesh = mesh,
       .transformIndex = transformIndex,
       .meshIndex = meshIndex,
+      .vertices = vertexBuffer,
+      .meshlets = meshletBuffer,
+      .culldata = meshletCullDataBuffer,
+      .DrawRanges = {{0, static_cast<uint32_t>(meshlets.size())}},
+      .LodAreaRanges = {0},
   });
-
-  // auto geometry = world->entity(GetUniqueName("Geometry").c_str());
-  // geometry.set<Engine::Geometry>(Engine::Geometry{.mesh = mesh});
-  // geometry.add<Engine::Transform>();
-
-  // Engine::LocalBounds localBounds{};
 
   auto &localBounds = info.Parent.get_mut<Engine::LocalBounds>();
 
-  std::span<const VertexData> vertexDataSpan(reinterpret_cast<const VertexData *>(info.Vertices.data()), // NOLINT
-                                             info.Vertices.size() / sizeof(VertexData));
-
-  for (const auto &vertex : vertexDataSpan) {
-    Math::Vec3 pos(vertex.position[0], vertex.position[1], vertex.position[2]);
-    localBounds.Bounds.Grow(pos);
+  for (const auto &vertex : info.Vertices) {
+    localBounds.BoxBounds.Grow({vertex.position[0], vertex.position[1], vertex.position[2]});
   }
 
-  // geometry.set<Engine::LocalBounds>(localBounds);
-  // geometry.add<Engine::WorldBounds>();
-  // geometry.child_of(info.Parent);
+  localBounds.SphereBounds =
+      Engine::BoundingSphere::Construct(reinterpret_cast<uint8_t *>(info.Vertices.data()), info.Vertices.size(), sizeof(VertexData)); // NOLINT
 
   // Load material if present.
   if (info.MaterialIndex.has_value()) {
@@ -1226,7 +1283,7 @@ inline auto LoadMeshVertexData(MeshVertexDataLoadInfo &info, MeshLoadInfo &outpu
     }
   }
 
-  output.Vertices = CHECK_RES(LoadVertexData(InitialVertexFormat, *info.Asset, *info.Primitive, output.Indices, output.IndexType));
+  output.Vertices = CHECK_RES(LoadVertexData(*info.Asset, *info.Primitive, output.Indices, output.IndexType));
 
   return {};
 }
@@ -1431,13 +1488,19 @@ auto LoadGltfModel(Graphics::GraphicsContext &context, const std::string &path, 
   std::for_each(std::execution::par, indices2.begin(), indices2.end(), [&](const auto &index) -> auto {
     std::pair<MeshVertexDataLoadInfo, MeshLoadInfo> &infoPair = loadInfos.at(index);
 
+    PrintInfo("Loading mesh data: {}", infoPair.second.Name);
+
     auto error = LoadMeshVertexData(infoPair.first, infoPair.second);
     if (error.IsError()) {
       loadError = error;
     }
 
+    PrintInfo("Optimising mesh: {}", infoPair.second.Name);
+
     OptimiseMesh(infoPair.second);
   });
+
+  PrintInfo("Done!");
 
   CHECK_ERR(loadError);
 

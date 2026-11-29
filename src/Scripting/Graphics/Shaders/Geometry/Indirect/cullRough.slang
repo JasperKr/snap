@@ -5,9 +5,17 @@ import camera;
 import material;
 import Geometry.transform;
 
+public enum PrefixVisibility : uint {
+  None,
+  Partial,
+  Full,
+};
+
 uniform RWStructuredBuffer<DrawItem>.Handle DrawItems[9];
+uniform RWStructuredBuffer<PrefixVisibility>.Handle PrefixVisibilities[9];
 uniform RWStructuredBuffer<uint>.Handle DrawItemCount;
 uniform StructuredBuffer<Mesh>.Handle Meshes;
+uniform uint MeshCount;
 
 uint GetBufferIndex(AlphaMode alphaMode, CullMode cullMode) { return alphaMode * 3 + cullMode; }
 
@@ -45,16 +53,21 @@ bool InsideFrustum(float3 bmin, float3 bmax) {
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void computeMain(uint invocation: SV_DispatchThreadID) {
+[WaveSize(64)]
+void computeMain(uint invocation: SV_DispatchThreadID, uint group: SV_GroupID) {
+  if (invocation >= MeshCount) {
+    return;
+  }
+
   Mesh mesh = Meshes[invocation];
 
   float4x4 transform = mesh.GetTransform();
-  float3 worldBmin = mesh.Lod.BoundsMin.xyz;
-  float3 worldBmax = mesh.Lod.BoundsMax.xyz;
+  float3 boundsCenter = mesh.Lod.Bounds.xyz;
 
-  TransformBounds(worldBmin, worldBmax, transform);
+  float3 viewPos = CameraData[0].WorldToView(boundsCenter);
 
-  int lodIndex = mesh.Lod.CalculateLODIndex(worldBmin, worldBmax);
+  int lodIndex = mesh.Lod.CalculateLODIndex(viewPos);
+
   if (lodIndex < 0) { // Culled
     return;
   }
@@ -67,43 +80,62 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   }
 
   uint bufferIdx = GetBufferIndex(material.alphaMode, material.cullMode);
-  uint index = SubgroupAtomicIndex(bufferIdx);
+  uint index = 0;
+  bool firstOfMaterialType = false;
+  uint groupLocalPrefixOffset = 0;
 
-  var drawItemsForMaterial = DrawItems[bufferIdx];
-
-  drawItemsForMaterial[index] =
-      DrawItem(mesh.Lod.Vertices, mesh.Lod.Meshlets, mesh.Lod.MeshletCullData, drawrange.x, drawrange.y, 0, mesh.MaterialIndex, mesh.TransformIndex);
-
-  if (index == 0) {
-    drawItemsForMaterial[index].PrefixOffset = drawrange.y;
-    return;
+  // This is cursed but should do what I want it to do.
+  // We have 9 buffers, one for each material variant
+  // we need each thread in the wave to do a wave active sum
+  // so we make each thread only active when it matches the idx
+  for (int i = 0; i < 9; i++) {
+    if (bufferIdx == i) {
+      index = SubgroupAtomicIndex(bufferIdx);
+      firstOfMaterialType = WaveIsFirstLane();
+      groupLocalPrefixOffset = WavePrefixSum(drawrange.y);
+    }
   }
 
-  GroupMemoryBarrierWithWaveSync();
+  var drawItemsForMaterial = DrawItems[bufferIdx];
+  var visibilities = PrefixVisibilities[bufferIdx];
 
-  uint prefixOffset = drawrange.y;
+  drawItemsForMaterial[index] = DrawItem(mesh.Lod.Vertices, mesh.Lod.Meshlets, mesh.Lod.MeshletCullData, drawrange.x, drawrange.y, groupLocalPrefixOffset,
+                                         mesh.MaterialIndex, mesh.TransformIndex);
+
+  if (index == 0) {
+    visibilities[index] = PrefixVisibility.Full;
+  } else {
+    visibilities[index] = PrefixVisibility.Partial;
+  }
+
+  uint prefixOffset = 0; // Up to 9 different offsets available here
   uint previousIndex = index - 1;
+  uint maxIterations = 64;
 
-  while (true) {
-    DrawItem item = drawItemsForMaterial[previousIndex];
+  // Only one thread does the memory barrier stuff
+  // Idk if this helps at all.
+  while (firstOfMaterialType && index != 0) {
+    PrefixVisibility visibility = visibilities[previousIndex];
 
-    while (item.MeshletCount == 0) {
+    while (visibility == PrefixVisibility.None) {
       DeviceMemoryBarrier();
-      item = drawItemsForMaterial[previousIndex];
+      visibility = visibilities[previousIndex];
     }
 
     if (previousIndex == 0) {
-      while (item.PrefixOffset == 0) {
+      while (visibility != PrefixVisibility.Full) {
         DeviceMemoryBarrier();
-        item = drawItemsForMaterial[previousIndex];
+        visibility = visibilities[previousIndex];
       }
     }
 
+    DrawItem item = drawItemsForMaterial[previousIndex];
+
     // If the item has a full prefix sum, we're done
-    if (item.PrefixOffset != 0) {
+    if (visibility == PrefixVisibility.Full) {
       prefixOffset += item.PrefixOffset;
       break;
-    } else if (item.MeshletCount != 0) {
+    } else if (visibility == PrefixVisibility.Partial) {
       prefixOffset += item.MeshletCount;
     }
 
@@ -111,7 +143,17 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
     DeviceMemoryBarrier();
 
     previousIndex--;
+    maxIterations--;
+
+    if (maxIterations == 0) {
+      break; // Temporary failsafe
+    }
   }
 
-  drawItemsForMaterial[index].PrefixOffset = prefixOffset;
+  for (int i = 0; i < 9; i++) {
+    if (bufferIdx == i) {
+      drawItemsForMaterial[index].PrefixOffset += WaveReadLaneFirst(prefixOffset);
+      visibilities[index] = PrefixVisibility.Full;
+    }
+  }
 }

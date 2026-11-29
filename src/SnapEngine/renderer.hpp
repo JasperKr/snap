@@ -172,11 +172,12 @@ const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
 
 struct GPULOD {
   Math::Uvec2 VerticesBuffer{};
-  std::array<Math::Uvec2, 8> DrawRanges{};
+  Math::Uvec2 MeshletCullData{};
+  Math::Uvec2 Meshlets{};
+  std::array<Math::Uvec2, 8> LodMeshletRanges{};
   std::array<float, 8> LODRanges{};
 
-  Math::Vec4 BoundsMin;
-  Math::Vec4 BoundsMax;
+  Math::Vec4 Bounds; // sphere center + radius
 };
 
 struct GPUMesh {
@@ -216,9 +217,10 @@ struct Renderer {
     transparency  : NONE, BACK, FRONT
   */
   struct DrawBuffers {
-    std::array<Ref<Graphics::Buffer>, 9> DrawLists; // 9x draw lists
-    Ref<Graphics::Buffer> DrawIndices;              // 9 element uint buffer
-    Ref<Graphics::Buffer> DrawCommands;             // 9x element command buffer
+    std::array<Ref<Graphics::Buffer>, 9> DrawLists;         // 9x draw lists
+    std::array<Ref<Graphics::Buffer>, 9> PrefixVisiblities; // 9x visibilities
+    Ref<Graphics::Buffer> DrawIndices;                      // 9 element uint buffer
+    Ref<Graphics::Buffer> DrawCommands;                     // 9x element command buffer
   };
 
   auto Initialize(Graphics::GraphicsContext &context) -> Error;

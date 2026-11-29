@@ -4,9 +4,10 @@ import Indirect.drawlists;
 import transform;
 import Indirect.meshletPayload;
 
-struct VertexStageOutput {
+struct MeshStageOutput {
   float4 sv_position : SV_Position;
   float2 tex_coord : TEXCOORDS;
+  uint meshIndex : MESHIDX;
 };
 
 uniform StructuredBuffer<DrawItem>.Handle DrawItems;
@@ -14,7 +15,7 @@ uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 [shader("mesh")]
 [numthreads(128, 1, 1)]
 [outputtopology("triangle")]
-void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices VertexStageOutput vertices[64],
+void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
 
   uint meshletIndex = payload.MeshletOffset[group];
@@ -32,29 +33,27 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
   Transform transform = GetModelTransform(item.TransformIndex);
 
   if (instance < meshlet.VertexCount) {
-    uint vertexIndex = meshlet.Indices[instance];
+    uint vertexIndex = meshlet.Vertices[instance];
     Vertex vertex = item.Vertices[vertexIndex];
 
-    VertexStageOutput outVtx;
+    MeshStageOutput outVtx;
 
     float4 worldPos = mul(float4(vertex.Position, 1.0), transform.ModelMatrix);
     outVtx.sv_position = mul(CameraData[0].ViewProjectionMatrix, worldPos);
     outVtx.tex_coord = vertex.TexCoords;
+    outVtx.meshIndex = meshIdx;
+
     vertices[instance] = outVtx;
   }
 
   if (instance < meshlet.PrimitiveCount) {
-    triangles[instance] = meshlet.LocalIndices[instance];
+    triangles[instance] = meshlet.Indices[instance];
   }
 }
 
-struct FragmentInput {
-  float2 tex_coord : TEXCOORDS;
-};
-
 [shader("fragment")]
-void fragmentMain(FragmentInput input, uint instance: SV_InstanceID) {
-  MaterialData matData = DrawItems[instance].GetMaterial();
+void fragmentMain(MeshStageOutput input) {
+  MaterialData matData = DrawItems[input.meshIndex].GetMaterial();
   float4 texColor = matData.AlbedoOrDefault(input.tex_coord);
 
   float alpha = texColor.a * matData.albedoFactor.a;

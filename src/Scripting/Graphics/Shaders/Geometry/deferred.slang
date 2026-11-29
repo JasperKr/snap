@@ -9,7 +9,7 @@ import transform;
 
 import Indirect.meshletPayload;
 
-struct VertexStageOutput {
+struct MeshStageOutput {
   float4 sv_position : SV_Position;
   float3 normal : NORMAL;
   float4 tangent : TANGENT;
@@ -25,7 +25,7 @@ uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 [shader("mesh")]
 [numthreads(128, 1, 1)]
 [outputtopology("triangle")]
-void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices VertexStageOutput vertices[64],
+void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
 
   uint meshletIndex = payload.MeshletOffset[group];
@@ -43,10 +43,10 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
   Transform transform = GetModelTransform(item.TransformIndex);
 
   if (instance < meshlet.VertexCount) {
-    uint vertexIndex = meshlet.Indices[instance];
+    uint vertexIndex = meshlet.Vertices[instance];
     Vertex vertex = item.Vertices[vertexIndex];
 
-    VertexStageOutput outVtx;
+    MeshStageOutput outVtx;
 
     float4 worldPos = mul(float4(vertex.Position, 1.0), transform.ModelMatrix);
     outVtx.sv_position = mul(CameraData[0].ViewProjectionMatrix, worldPos);
@@ -69,20 +69,9 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
   }
 
   if (instance < meshlet.PrimitiveCount) {
-    triangles[instance] = meshlet.LocalIndices[instance];
+    triangles[instance] = meshlet.Indices[instance];
   }
 }
-
-struct FragmentInput {
-  float3 normal : NORMAL;
-  float4 tangent : TANGENT;
-  float2 tex_coord : TEXCOORDS;
-  float4 color : COLOR;
-  float4 currentClip : CURRENT_CLIP;
-  float4 previousClip : PREV_CLIP;
-  bool isFrontFace : SV_IsFrontFace;
-  uint meshIndex : MESHIDX;
-};
 
 struct FragmentOutput {
   float4 Albedo : SV_Target0;
@@ -93,11 +82,11 @@ struct FragmentOutput {
 }
 
 [shader("fragment")]
-FragmentOutput fragmentMain(FragmentInput input) {
+FragmentOutput fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontFace) {
   float3 normal = normalize(input.normal);
   float4 tangent = float4(normalize(input.tangent.xyz), input.tangent.w);
 
-  if (!input.isFrontFace) {
+  if (!isFrontFace) {
     normal = -normal;
     tangent = -tangent;
   }

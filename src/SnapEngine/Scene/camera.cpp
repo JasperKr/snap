@@ -169,7 +169,7 @@ auto Camera::ApplyPostProcessing(const Graphics::GraphicsContext &context) -> Er
   auto shader = CHECK_RES(Renderer::RendererInstance.GetShaderManager().GetShader(Renderer::ShaderKey::PostProcessing));
   Graphics::RenderState::SetShader(shader);
 
-  OwnedTextures.PostProcessed = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.PostProcessed)).GetTexture();
+  OwnedTextures.PostProcessed = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.PostProcessed))->GetTexture();
 
   CHECK_ERR(Graphics::RenderState::SetRenderTargets(context, {Graphics::RenderState::RenderTarget{
                                                                  .texture = OwnedTextures.PostProcessed,
@@ -301,7 +301,7 @@ auto Camera::ApplyLightProbes(const Graphics::GraphicsContext &context, const Dr
   auto &textures = GetOwnedTextures();
   const auto &rendertargets = GetRendertargets();
 
-  textures.Irradiance = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Irradiance)).GetTexture();
+  textures.Irradiance = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Irradiance))->GetTexture();
 
   CHECK_ERR(Graphics::RenderState::SetRenderTargets(context, {{
                                                                   .blendMode = Graphics::BlendmodeAdditive,
@@ -352,9 +352,9 @@ auto Camera::ApplyAmbientOcclusion(const Graphics::GraphicsContext &context) -> 
   auto &shaderManager = renderer.GetShaderManager();
 
   textures.AmbientOcclusionSamples =
-      CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.AmbientOcclusionSamples)).GetTexture();
+      CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.AmbientOcclusionSamples))->GetTexture();
   if (!textures.PreviousAmbientOcclusion.isValid()) {
-    textures.PreviousAmbientOcclusion = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.AmbientOcclusion)).GetTexture();
+    textures.PreviousAmbientOcclusion = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.AmbientOcclusion))->GetTexture();
   }
 
   auto frameRandomState = Math::Random(0, 255);
@@ -372,7 +372,7 @@ auto Camera::ApplyAmbientOcclusion(const Graphics::GraphicsContext &context) -> 
 
   CHECK_ERR(DispatchWithin(context, Math::Uvec3(width, height, 1)));
 
-  textures.AmbientOcclusion = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.AmbientOcclusion)).GetTexture();
+  textures.AmbientOcclusion = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.AmbientOcclusion))->GetTexture();
 
   auto aoDenoiseShader = CHECK_RES(shaderManager.GetShader(Renderer::ShaderKey::AO_Denoise));
   CHECK_ERR(aoDenoiseShader->Send(context, "DepthTexture", textures.Depth));
@@ -404,7 +404,7 @@ auto Camera::CalculateShadows(const Graphics::GraphicsContext &context) -> Error
 
   using K = Renderer::ShaderKey;
 
-  textures.ShadowHitFlags = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.ShadowHitFlags)).GetTexture();
+  textures.ShadowHitFlags = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.ShadowHitFlags))->GetTexture();
 
   auto shadowPoint = CHECK_RES(shaderManager.GetShader(K::Shadows_Point));
   auto shadowSpot = CHECK_RES(shaderManager.GetShader(K::Shadows_Spot));
@@ -445,10 +445,10 @@ auto Camera::CalculateShadows(const Graphics::GraphicsContext &context) -> Error
 
   CHECK_ERR(DispatchWithin(context, Math::Uvec3(width, height, 1)));
 
-  textures.ShadowVisibility = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.ShadowVisibility)).GetTexture();
+  textures.ShadowVisibility = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.ShadowVisibility))->GetTexture();
 
   if (!textures.PreviousShadowVisibility.isValid()) {
-    textures.PreviousShadowVisibility = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.ShadowVisibility)).GetTexture();
+    textures.PreviousShadowVisibility = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.ShadowVisibility))->GetTexture();
   }
 
   CHECK_ERR(UniformWriter::Send(shadowDenoise, {"LayerOffset"}, 0U));
@@ -478,7 +478,7 @@ auto Camera::ApplyVolumetricLighting(const Graphics::GraphicsContext &context) -
   auto &shaderManager = renderer.GetShaderManager();
   auto &volumeManager = Renderer::RendererInstance.GetVolumeManager();
 
-  textures.VolumetricLighting = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.VolumetricLighting)).GetTexture();
+  textures.VolumetricLighting = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.VolumetricLighting))->GetTexture();
 
   Math::StackVector<Math::Uvec2, 4> offsets{{0, 0}, {1, 1}, {1, 0}, {0, 1}};
   Math::Uvec2 offset = offsets[context.currentFrame % 4U];
@@ -570,7 +570,7 @@ auto Camera::ApplyLighting(const Graphics::GraphicsContext &context, const DrawD
   RenderState::SetShader(lightingShader);
   CHECK_ERR(lightingShader->Send(context, "ShadowVisibilityTexture", textures.ShadowVisibility));
 
-  textures.DirectLighting = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.DirectLighting)).GetTexture();
+  textures.DirectLighting = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.DirectLighting))->GetTexture();
 
   CHECK_ERR(RenderState::SetRenderTargets(context, {{
                                                        .texture = textures.DirectLighting,
@@ -590,7 +590,7 @@ auto Camera::ApplyLighting(const Graphics::GraphicsContext &context, const DrawD
       textures.Motion,
   })));
 
-  OwnedTextures.IncomingLight = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.IncomingLight)).GetTexture();
+  OwnedTextures.IncomingLight = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.IncomingLight))->GetTexture();
 
   CHECK_ERR(ApplyLightProbes(context, drawData, scene));
 
@@ -665,9 +665,9 @@ auto Camera::CalculateVariance(const GraphicsContext &context) -> Error {
 
   auto varianceShader = CHECK_RES(shaderManager.GetShader(Renderer::ShaderKey::Variance));
 
-  OwnedTextures.VariableRateMode = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.VariableRateMode)).GetTexture();
+  OwnedTextures.VariableRateMode = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.VariableRateMode))->GetTexture();
   OwnedTextures.VariableRateModeDebug =
-      CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.VariableRateModeDebug)).GetTexture();
+      CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.VariableRateModeDebug))->GetTexture();
 
   CHECK_ERR(UniformWriter::Send(varianceShader, "AlbedoWeights", settings.AlbedoWeights));
   CHECK_ERR(UniformWriter::Send(varianceShader, "MaterialWeights", settings.MaterialWeights));
@@ -711,7 +711,7 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
   OwnedTextures.PreviousDepth = OwnedTextures.Depth;
 
   if (!OwnedTextures.PreviousDepth.isValid()) {
-    OwnedTextures.PreviousDepth = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.Depth)).GetTexture();
+    OwnedTextures.PreviousDepth = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.Depth))->GetTexture();
   }
 
   auto frustum = drawData.Matrices.GetFrustum();
@@ -769,7 +769,7 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
 
   auto taaShader = CHECK_RES(Renderer::RendererInstance.GetShaderManager().GetShader(Renderer::ShaderKey::TAA));
 
-  OwnedTextures.TAA = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.TemporalAntiAliasing)).GetTexture();
+  OwnedTextures.TAA = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.TemporalAntiAliasing))->GetTexture();
 
   CHECK_ERR(Graphics::RenderState::SetRenderTargets(context, {{
                                                                  .blendMode = Graphics::BlendmodeNone,
@@ -778,7 +778,7 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
                                                              }}));
 
   if (!OwnedTextures.PreviousTAA.isValid()) {
-    OwnedTextures.PreviousTAA = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.TemporalAntiAliasing)).GetTexture();
+    OwnedTextures.PreviousTAA = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.TemporalAntiAliasing))->GetTexture();
   }
 
   Graphics::RenderState::SetShader(taaShader);
@@ -816,7 +816,7 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
 }
 
 auto Camera::RenderSkyboxOnly(const Graphics::GraphicsContext &context, const Environment &environment) -> Error {
-  OwnedTextures.DirectLighting = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.DirectLighting)).GetTexture();
+  OwnedTextures.DirectLighting = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.DirectLighting))->GetTexture();
 
   CHECK_ERR(FillSkybox(context, environment));
 

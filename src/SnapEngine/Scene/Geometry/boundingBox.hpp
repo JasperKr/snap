@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Modules/Math/mathTypes.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/object.hpp"
 #include "Modules/type.hpp"
@@ -25,10 +24,7 @@ struct BoundingBox {
   auto IntersectInPlace(const BoundingBox &other) -> void;
   [[nodiscard]] auto IsValid() const -> bool;
   auto Grow(const Math::Vec3 &point) -> void;
-  auto Reset() -> void {
-    Min = Math::Vec3(std::numeric_limits<float>::max());
-    Max = Math::Vec3(std::numeric_limits<float>::lowest());
-  }
+  auto Reset() -> void;
 
   auto Construct(const Transform &transform, const BoundingBox &localBounds) -> void;
 
@@ -57,17 +53,6 @@ struct LuaBoundingBox : LuaWrap::LuaECSObject {
 
   static auto UnionInPlace(lua_State *state) -> int;
   static auto IntersectInPlace(lua_State *state) -> int;
-};
-
-struct LocalBounds {
-  BoundingBox Bounds;
-
-  auto DrawGUI(flecs::entity entity) const -> void { Bounds.DrawGUI(entity); }
-};
-struct WorldBounds {
-  BoundingBox Bounds;
-
-  auto DrawGUI(flecs::entity entity) const -> void { Bounds.DrawGUI(entity); }
 };
 
 extern const ::LuaWrap::LuaClass BoundingBoxClass;

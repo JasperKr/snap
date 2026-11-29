@@ -34,6 +34,7 @@
 #include "Scene/Geometry/Shapes/taperedCapsuleShape.hpp"
 #include "Scene/Geometry/Shapes/taperedCylinderShape.hpp"
 #include "Scene/Geometry/boundingBox.hpp"
+#include "Scene/Geometry/bounds.hpp"
 #include "Scene/Geometry/geometry.hpp"
 #include "Scene/Geometry/levelOfDetail.hpp"
 #include "Scene/Geometry/model.hpp"
@@ -83,36 +84,20 @@ auto LuaScene::LoadBinding(lua_State *state) -> int {
   return 0;
 }
 
-inline auto CompareDrawItems(const DrawItem &first, const DrawItem &second) -> bool {
-  if (first.primaryKey != second.primaryKey) {
-    return first.primaryKey < second.primaryKey;
-  }
-  if (first.secondaryKey != second.secondaryKey) {
-    return first.secondaryKey < second.secondaryKey;
-  }
-  return first.tertiaryKey < second.tertiaryKey;
-}
-
-inline auto RenderDrawItem(const DrawItem &item, const Ref<Shader> &shader, const GraphicsContext &ctx, ResolvedKey key) -> Error {
-  CHECK_ERR(UniformWriter::Send(shader, key, Math::Uvec2{item.transformIndex, item.material->materialSSBOIndex}));
-
-  if (item.geometry.mesh.get() == nullptr) {
-    return Error::Create("Invalid geometry mesh");
-  }
-
-  RenderState::SetCullMode(item.material->cullMode);
-
-  CHECK_ERR(Draw(ctx, *item.geometry.mesh));
-
-  return {};
-}
-
 auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frustum, const Camera &camera) -> Error {
   auto &renderer = Renderer::RendererInstance;
   auto &manager = renderer.GetShaderManager();
 
+  size_t count = world.count<Geometry>();
+
   CHECK_ERR(renderer.NewFrame(context));
   CHECK_ERR(renderer.DrawBuffers.DrawIndices->Clear(context, 0));
+
+  if (count > 0) {
+    for (const auto &buffer : renderer.DrawBuffers.PrefixVisiblities) {
+      CHECK_ERR(buffer->Clear(context, 0, 0, count * sizeof(uint32_t)));
+    }
+  }
 
   for (const auto &system : preRender) {
     system.run();
@@ -133,7 +118,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   };
 
   static std::vector<ModelTransformData> modelTransforms;
-  size_t count = renderer.TransformAllocator.backingAllocationSize / renderer.TransformAllocator.itemSize;
   modelTransforms.resize(count);
 
   world.each<Geometry>([&](flecs::entity entity, const Geometry &geometry) -> void {
@@ -148,20 +132,21 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   }
 
   auto cullRough = CHECK_RES(manager.GetShader(Renderer::ShaderKey::CullRough));
-
   auto indirect = CHECK_RES(manager.GetShader(Renderer::ShaderKey::Indirect));
+
   RenderState::SetShader(cullRough);
 
   for (uint32_t i = 0; i < renderer.DrawBuffers.DrawLists.size(); i++) {
     CHECK_ERR(cullRough->Send(context, KeyElement{"DrawItems", i}, {renderer.DrawBuffers.DrawLists.at(i), StorageBuffer::write}));
+    CHECK_ERR(cullRough->Send(context, KeyElement{"PrefixVisibilities", i}, {renderer.DrawBuffers.PrefixVisiblities.at(i), StorageBuffer::readwrite}));
   }
 
   CHECK_ERR(cullRough->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::readwrite}));
   CHECK_ERR(indirect->Send(context, "DrawItemCount", {renderer.DrawBuffers.DrawIndices, StorageBuffer::read}));
-
   CHECK_ERR(indirect->Send(context, "DrawInfo", {renderer.DrawBuffers.DrawCommands, StorageBuffer::write}));
 
   CHECK_ERR(cullRough->Send(context, "Meshes", {renderer.MeshBuffer->GetBuffer(), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(cullRough, "MeshCount", (uint32_t)count));
   CHECK_ERR(cullRough->Send(context, "CameraData", {camera.GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "MaterialBuffer", {renderer.GetMaterialsBuffer()->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "ModelTransforms", {renderer.GetModelTransformsBuffer()->GetBuffer(), StorageBuffer::read}));
@@ -203,13 +188,11 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
   CHECK_ERR(depthMasked->Send(context, "MaterialBuffer", {materialBuffer, StorageBuffer::read}));
   CHECK_ERR(deferred->Send(context, "MaterialBuffer", {materialBuffer, StorageBuffer::read}));
 
-  // Draw sorting
-
   const auto &rendertargets = camera.GetRendertargets();
 
   // Depth Opaque prepass
 
-  textures.Depth = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Depth)).GetTexture();
+  textures.Depth = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Depth))->GetTexture();
 
   RenderState::SetDepthMode(true, true, VK_COMPARE_OP_GREATER);
   RenderState::SetWindingOrder(VK_FRONT_FACE_COUNTER_CLOCKWISE);
@@ -243,23 +226,23 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
   RenderState::SetShader(depthMasked);
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
   CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(3), StorageBuffer::read}));
-  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 3 * stride));
+  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 3 * stride));
 
-  // Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  // CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(4), StorageBuffer::read}));
-  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 4 * stride));
+  Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
+  CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(4), StorageBuffer::read}));
+  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 4 * stride));
 
-  // Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  // CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(5), StorageBuffer::read}));
-  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 5 * stride));
+  Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
+  CHECK_ERR(depthMasked->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(5), StorageBuffer::read}));
+  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 5 * stride));
 
   Graphics::RenderState::PopDebugMarker();
 
-  textures.Albedo = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Albedo)).GetTexture();
-  textures.Normal = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Normal)).GetTexture();
-  textures.Material = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Material)).GetTexture();
-  textures.Emissive = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Emissive)).GetTexture();
-  textures.Motion = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Motion)).GetTexture();
+  textures.Albedo = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Albedo))->GetTexture();
+  textures.Normal = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Normal))->GetTexture();
+  textures.Material = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Material))->GetTexture();
+  textures.Emissive = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Emissive))->GetTexture();
+  textures.Motion = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Motion))->GetTexture();
 
   RenderState::SetDepthMode(true, false, VK_COMPARE_OP_EQUAL);
   RenderState::SetShader(deferred);
@@ -368,16 +351,16 @@ auto Scene::DrawTransparentModels(const GraphicsContext &context, Camera &camera
   const auto stride = sizeof(VkDrawMeshTasksIndirectCommandEXT);
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
-  // CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(6), StorageBuffer::read}));
-  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 6 * stride));
+  CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(6), StorageBuffer::read}));
+  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 6 * stride));
 
-  // Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  // CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(7), StorageBuffer::read}));
-  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 7 * stride));
+  Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
+  CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(7), StorageBuffer::read}));
+  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 7 * stride));
 
-  // Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  // CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(8), StorageBuffer::read}));
-  // CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 8 * stride));
+  Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
+  CHECK_ERR(forward->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(8), StorageBuffer::read}));
+  CHECK_ERR(DrawMeshTasksIndirect(context, renderer.DrawBuffers.DrawCommands, 8 * stride));
 
   RenderState::SetWindingOrder(VK_FRONT_FACE_CLOCKWISE);
 
@@ -432,13 +415,13 @@ Scene::Scene(std::string name) : name(std::move(name)) {
 
   postTransformSystem.depends_on(transformSystem);
 
-  auto preBoundsCascadeSystem = world.system<Engine::WorldBounds>().each([](Engine::WorldBounds &bbox) -> auto { bbox.Bounds.Reset(); });
+  auto preBoundsCascadeSystem = world.system<Engine::WorldBounds>().each([](Engine::WorldBounds &bbox) -> auto { bbox.BoxBounds.Reset(); });
 
   preBoundsCascadeSystem.depends_on(transformSystem);
 
   auto boundingBoxSystem = world.system<Engine::Transform, Engine::LocalBounds, Engine::WorldBounds>().each(
       [](flecs::entity entity, Engine::Transform &transform, Engine::LocalBounds &bbox, Engine::WorldBounds &wbbox) -> auto {
-        wbbox.Bounds.Construct(transform, bbox.Bounds);
+        wbbox.BoxBounds.Construct(transform, bbox.BoxBounds);
       });
   boundingBoxSystem.depends_on(preBoundsCascadeSystem);
 
@@ -449,7 +432,7 @@ Scene::Scene(std::string name) : name(std::move(name)) {
                                    .desc()    // Reverse order, so children are processed before parents
                                    .each([](Engine::WorldBounds &bbox, Engine::WorldBounds *parentBbox) -> auto {
                                      if (parentBbox != nullptr) {
-                                       parentBbox->Bounds.UnionInPlace(bbox.Bounds);
+                                       parentBbox->BoxBounds.UnionInPlace(bbox.BoxBounds);
                                      }
                                    });
 
@@ -514,33 +497,33 @@ Scene::Scene(std::string name) : name(std::move(name)) {
 
         auto &renderer = Renderer::RendererInstance;
 
-        if (geometry.mesh->GetBLAS() != nullptr) {
-          bool isOpaque = material.alphaMode == Renderer::AlphaMode::Opaque;
-          VkGeometryInstanceFlagsKHR flags = 0;
+        // if (geometry.mesh->GetBLAS() != nullptr) {
+        //   bool isOpaque = material.alphaMode == Renderer::AlphaMode::Opaque;
+        //   VkGeometryInstanceFlagsKHR flags = 0;
 
-          flags |= isOpaque ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+        //   flags |= isOpaque ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
 
-          if (!geometry.hasTlasIndex) {
-            geometry.hasTlasIndex = true;
+        //   if (!geometry.hasTlasIndex) {
+        //     geometry.hasTlasIndex = true;
 
-            auto result = renderer.GetSceneTLAS()->AddInstance(geometry.mesh->GetBLAS(), worldMatrix, flags);
+        //     auto result = renderer.GetSceneTLAS()->AddInstance(geometry.mesh->GetBLAS(), worldMatrix, flags);
 
-            if (Error::IsError(result)) {
-              lastUpdateResult = result.error();
-              return;
-            }
+        //     if (Error::IsError(result)) {
+        //       lastUpdateResult = result.error();
+        //       return;
+        //     }
 
-            geometry.tlasIndex = result.value();
+        //     geometry.tlasIndex = result.value();
 
-            renderer.SetSceneNeedsTLASRebuild(true);
-          } else {
-            renderer.GetSceneTLAS()->UpdateInstanceTransform(geometry.tlasIndex, worldMatrix);
-            renderer.GetSceneTLAS()->UpdateInstanceFlags(geometry.tlasIndex, flags);
-          }
-        }
+        //     renderer.SetSceneNeedsTLASRebuild(true);
+        //   } else {
+        //     renderer.GetSceneTLAS()->UpdateInstanceTransform(geometry.tlasIndex, worldMatrix);
+        //     renderer.GetSceneTLAS()->UpdateInstanceFlags(geometry.tlasIndex, flags);
+        //   }
+        // }
       }));
 
-  preRender.emplace_back(world.system<Geometry>().kind(0).each([this](flecs::entity entity, Geometry &geometry) -> auto {
+  preRender.emplace_back(world.system<Geometry, LocalBounds>().kind(0).each([this](flecs::entity entity, Geometry &geometry, LocalBounds &bounds) -> auto {
     [[unlikely]] if (lastUpdateResult.IsError()) { return; }
 
     auto &renderer = Renderer::RendererInstance;
@@ -556,29 +539,43 @@ Scene::Scene(std::string name) : name(std::move(name)) {
       }
 
       const auto *material = entity.try_get<Renderer::Material>(entity);
-      const auto *worldBounds = entity.try_get<WorldBounds>(entity);
 
-      if (worldBounds == nullptr) {
+      auto &context = *GetCurrentGraphicsContext();
+      auto vertexBufferAddressResult = geometry.vertices->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
+
+      [[unlikely]]
+      if (!vertexBufferAddressResult.has_value()) {
+        lastUpdateResult = vertexBufferAddressResult.error();
         return;
       }
 
-      auto drawRange = geometry.mesh->GetDrawRange();
-      auto &context = *GetCurrentGraphicsContext();
-      auto bufferAddressResult = geometry.mesh->GetVertexBuffer()->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-      if (!bufferAddressResult.has_value()) {
-        lastUpdateResult = bufferAddressResult.error();
+      auto meshletBufferAddressResult = geometry.meshlets->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
+
+      [[unlikely]]
+      if (!meshletBufferAddressResult.has_value()) {
+        lastUpdateResult = meshletBufferAddressResult.error();
+        return;
       }
 
-      [[unlikely]] if (lastUpdateResult.IsError()) { return; }
+      auto meshletCullDataBufferAddressResult = geometry.culldata->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
+
+      [[unlikely]]
+      if (!meshletCullDataBufferAddressResult.has_value()) {
+        lastUpdateResult = meshletCullDataBufferAddressResult.error();
+        return;
+      }
+
+      PrintInfo("Uploading mesh: {}", geometry.meshIndex);
 
       Renderer::GPUMesh meshInfo{
           .Lod =
               Renderer::GPULOD{
-                  .VerticesBuffer = Math::Uvec2(bufferAddressResult.value()),
-                  .DrawRanges = {Math::Uvec2(drawRange.Offset, drawRange.Count)},
+                  .VerticesBuffer = Math::Uvec2(vertexBufferAddressResult.value()),
+                  .MeshletCullData = Math::Uvec2(meshletCullDataBufferAddressResult.value()),
+                  .Meshlets = Math::Uvec2(meshletBufferAddressResult.value()),
+                  .LodMeshletRanges = {Math::Uvec2(0, 0)},
                   .LODRanges = {0.0},
-                  .BoundsMin = Math::Vec4(worldBounds->Bounds.Min, 0.0),
-                  .BoundsMax = Math::Vec4(worldBounds->Bounds.Max, 0.0),
+                  .Bounds = Math::Vec4(bounds.SphereBounds.Center, bounds.SphereBounds.Radius),
               },
           .MaterialIndex = material != nullptr ? material->materialSSBOIndex : renderer.NoMaterial.materialSSBOIndex,
           .TransformIndex = geometry.transformIndex,

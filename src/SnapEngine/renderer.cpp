@@ -254,6 +254,8 @@ auto Renderer::NewFrame(const Graphics::GraphicsContext &context) -> Error {
   return {};
 }
 auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
+  PrintError("INITIALIZING");
+
   const size_t InitialMaterialBufferSize = 1024UL;
   const size_t InitialModelTransformBufferSize = 4096UL;
   const size_t InitialMeshBufferSize = 4096UL;
@@ -267,7 +269,6 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   CHECK_ERR(MaterialAllocator.Resize(InitialMaterialBufferSize * MaterialsBuffer->GetStride()));
   CHECK_ERR(TransformAllocator.Resize(InitialModelTransformBufferSize * ModelTransformsBuffer->GetStride()));
 
-  PrintInfo("Stride: {}", MeshBuffer->GetStride());
   CHECK_ERR(MeshAllocator.Resize(InitialMeshBufferSize * MeshBuffer->GetStride()));
 
   CHECK_ERR(InitializeLightBuffers(context));
@@ -307,7 +308,7 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   BLASPool = {};
   CHECK_ERR(VolumeManager.Initialize(context));
 
-  for (auto &DrawList : DrawBuffers.DrawLists) {
+  for (int i = 0; i < DrawBuffers.DrawLists.size(); i++) {
     Graphics::BufferCreationInfo drawListsInfo = {
         .size = MaxDrawsPerPass * sizeof(uint32_t) * 16,
         .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
@@ -317,7 +318,18 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
         .debugName = "Draw lists",
     };
 
-    DrawList = CHECK_RES(Graphics::Buffer::Create(context, drawListsInfo));
+    DrawBuffers.DrawLists.at(i) = CHECK_RES(Graphics::Buffer::Create(context, drawListsInfo));
+
+    Graphics::BufferCreationInfo VisibilitiesInfo = {
+        .size = MaxDrawsPerPass * sizeof(uint32_t),
+        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        .stagingBuffer = false,
+        .persistentMapping = false,
+        .debugName = "Prefix visibilities",
+    };
+
+    DrawBuffers.PrefixVisiblities.at(i) = CHECK_RES(Graphics::Buffer::Create(context, VisibilitiesInfo));
   }
 
   Graphics::BufferCreationInfo drawCommandInfo = {

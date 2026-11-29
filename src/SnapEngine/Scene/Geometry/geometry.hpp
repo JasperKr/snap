@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Graphics/mesh.hpp"
+#include "Graphics/buffer.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/object.hpp"
 #include "Modules/stackVector.hpp"
@@ -14,11 +14,15 @@ namespace Engine {
 static const Type geometryType = Type("Geometry");
 
 struct Geometry { // NOLINT
-  Ref<Graphics::Mesh> mesh;
   uint32_t tlasIndex = 0;
   bool hasTlasIndex = false;
+
   uint32_t transformIndex = UINT32_MAX;
   uint32_t meshIndex = UINT32_MAX;
+
+  Ref<Graphics::Buffer> vertices;
+  Ref<Graphics::Buffer> meshlets;
+  Ref<Graphics::Buffer> culldata;
 
   // vertex offset, vertex count per lod
   Math::StackVector<Math::Uvec2, 8> DrawRanges;
@@ -28,11 +32,11 @@ struct Geometry { // NOLINT
 
   // No clue how to map vertex id -> mesh id currently
 
+  auto Destroy() const -> void;
+
   bool dirty = true;
 
   auto DrawGUI(flecs::entity entity) const -> void;
-
-  ~Geometry();
 };
 
 struct LuaGeometry : LuaWrap::LuaECSObject {
@@ -43,7 +47,6 @@ struct LuaGeometry : LuaWrap::LuaECSObject {
   static auto GetType() -> const Type * { return &geometryType; }
   auto GetInstanceType() const -> const Type * override { return &geometryType; }
 
-  static auto GetMesh(lua_State *state) -> int;
   static auto Create(lua_State *state) -> int;
 };
 

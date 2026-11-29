@@ -207,8 +207,9 @@ auto DrawState::Initialize(CommandType type) -> Error {
     }
   }
 
-  VirtualState &currentState = GetVirtualCommandBuffer()->currentState;
-  if (RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+  if ((RenderState::GetShader()->combinedShaderStages & VK_SHADER_STAGE_VERTEX_BIT) != 0U) {
+    VirtualState &currentState = GetVirtualCommandBuffer()->currentState;
+
     vertexBuffers.resize(currentState.vertexBuffers.size());
     memcpy(vertexBuffers.data(),              // NOLINT
            currentState.vertexBuffers.data(), // NOLINT
@@ -978,19 +979,18 @@ auto DrawState::Apply(const GraphicsContext &context, const RenderPass &parent, 
     RecordingState::CurrentState.viewport = viewport;
     RecordingState::CurrentState.scissor = scissor;
 
-    {
-      ZoneScopedN("vkCmdSetVertexInputEXT");
+    if ((state.shader->combinedShaderStages & VK_SHADER_STAGE_VERTEX_BIT) != 0U) {
+      ZoneScopedN("Set Vertex Stage Inputs");
+
       vkCmdSetVertexInputEXT(cmdBuffer, bindingDescriptions.size(), bindingDescriptions.data(), attributeDescriptions.size(), attributeDescriptions.data());
-    }
 
-    if (!vertexBuffers.empty()) {
-      ZoneScopedN("vkCmdBindVertexBuffers");
-      vkCmdBindVertexBuffers(cmdBuffer, 0, vertexBuffers.size(), vertexBuffers.data(), vertexBufferOffsets.data());
-    }
+      if (vertexBuffers.size() > 0) {
+        vkCmdBindVertexBuffers(cmdBuffer, 0, vertexBuffers.size(), vertexBuffers.data(), vertexBufferOffsets.data());
+      }
 
-    if (indexBuffer != VK_NULL_HANDLE) {
-      ZoneScopedN("vkCmdBindIndexBuffer");
-      vkCmdBindIndexBuffer(cmdBuffer, indexBuffer, indexBufferOffset, indexType);
+      if (indexBuffer != VK_NULL_HANDLE) {
+        vkCmdBindIndexBuffer(cmdBuffer, indexBuffer, indexBufferOffset, indexType);
+      }
     }
   } else {
     ERR_ASSERT(state.bindPoint == VK_PIPELINE_BIND_POINT_COMPUTE);

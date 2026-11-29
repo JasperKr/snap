@@ -32,6 +32,7 @@ add_library(SnapEngine
   Scene/Geometry/shape.cpp
   Scene/Geometry/levelOfDetail.cpp
   Scene/Geometry/boundingBox.cpp
+  Scene/Geometry/boundingSphere.cpp
   Scene/Geometry/geometry.cpp
   Scene/Geometry/model.cpp
   Scene/Geometry/rigidbody.cpp

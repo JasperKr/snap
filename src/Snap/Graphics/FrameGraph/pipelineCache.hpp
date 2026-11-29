@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Graphics/FrameGraph/recordingState.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/graphicsState.hpp"
 #include "Graphics/renderState.hpp"

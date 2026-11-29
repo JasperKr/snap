@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Modules/Math/mathTypes.hpp"
-#include "Scene/Geometry/boundingBox.hpp"
+#include "Scene/Geometry/bounds.hpp"
 #include "Wrap/wrap_engine.hpp"
 #include <flecs.h>
 #include <string>
