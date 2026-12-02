@@ -14,6 +14,7 @@ public enum PrefixVisibility : uint {
 uniform RWStructuredBuffer<DrawItem>.Handle DrawItems[9];
 uniform RWStructuredBuffer<PrefixVisibility>.Handle PrefixVisibilities[9];
 uniform RWStructuredBuffer<uint>.Handle DrawItemCount;
+uniform RWStructuredBuffer<uint>.Handle MeshletCount;
 uniform StructuredBuffer<Mesh>.Handle Meshes;
 uniform uint MeshCount;
 
@@ -62,20 +63,20 @@ void computeMain(uint invocation: SV_DispatchThreadID, uint group: SV_GroupID) {
   Mesh mesh = Meshes[invocation];
 
   float4x4 transform = mesh.GetTransform();
-  float3 boundsCenter = mesh.Lod.Bounds.xyz;
+  float3 boundsCenter = mesh.Bounds.xyz;
 
   float3 viewPos = CameraData[0].WorldToView(boundsCenter);
 
-  int lodIndex = mesh.Lod.CalculateLODIndex(viewPos);
+  int lodIndex = mesh.CalculateLODIndex(viewPos) * 0;
 
   if (lodIndex < 0) { // Culled
     return;
   }
 
   MaterialData material = mesh.GetMaterial();
-  uint2 drawrange = mesh.Lod.LodMeshletRanges[lodIndex];
+  uint2 drawrange = mesh.LodMeshletRanges[lodIndex];
 
-  if (drawrange.y == 0) {
+  if (drawrange.y == 0 || material.cullMode == CullMode.All) {
     return;
   }
 
@@ -93,14 +94,19 @@ void computeMain(uint invocation: SV_DispatchThreadID, uint group: SV_GroupID) {
       index = SubgroupAtomicIndex(bufferIdx);
       firstOfMaterialType = WaveIsFirstLane();
       groupLocalPrefixOffset = WavePrefixSum(drawrange.y);
+      uint meshletCount = WaveActiveSum(drawrange.y);
+
+      if (firstOfMaterialType) {
+        InterlockedAdd(MeshletCount[bufferIdx], meshletCount);
+      }
     }
   }
 
   var drawItemsForMaterial = DrawItems[bufferIdx];
   var visibilities = PrefixVisibilities[bufferIdx];
 
-  drawItemsForMaterial[index] = DrawItem(mesh.Lod.Vertices, mesh.Lod.Meshlets, mesh.Lod.MeshletCullData, mesh.MaterialIndex, mesh.TransformIndex, drawrange.x,
-                                         drawrange.y, groupLocalPrefixOffset);
+  drawItemsForMaterial[index] = DrawItem(mesh.Vertices, mesh.Meshlets, mesh.MeshletCullData, mesh.MeshletVertices, mesh.MeshletTriangles, mesh.MaterialIndex,
+                                         mesh.TransformIndex, drawrange.x, drawrange.y, groupLocalPrefixOffset);
 
   if (index == 0) {
     visibilities[index] = PrefixVisibility.Full;

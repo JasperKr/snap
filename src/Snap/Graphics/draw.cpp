@@ -462,7 +462,7 @@ auto DrawMeshTasksIndirect(const Ctx &context, const Ref<Buffer> &buffer, VkDevi
   auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
   buffer->MarkUse();
 
-  CHECK_ERR(commandBuffer->DrawMeshTasksIndirect(buffer->handle, offset, count, sizeof(VkDrawMeshTasksIndirectCommandEXT)));
+  CHECK_ERR(commandBuffer->DrawMeshTasksIndirect(buffer->handle, offset, count, sizeof(uint32_t) * 4));
 
   return {};
 }
@@ -474,8 +474,7 @@ auto DrawMeshTasksIndirectCount(const Ctx &context, const Ref<Buffer> &buffer, u
   buffer->MarkUse();
   countBuffer->MarkUse();
 
-  CHECK_ERR(commandBuffer->DrawMeshTasksIndirectCount(buffer->handle, offset, countBuffer->handle, countBufferOffset, maxDraws,
-                                                      sizeof(VkDrawMeshTasksIndirectCommandEXT)));
+  CHECK_ERR(commandBuffer->DrawMeshTasksIndirectCount(buffer->handle, offset, countBuffer->handle, countBufferOffset, maxDraws, sizeof(uint32_t) * 4));
 
   return {};
 }

@@ -22,20 +22,26 @@ public struct Vertex {
 };
 
 public struct Meshlet {
-  public uint VertexCount;
-  public uint PrimitiveCount;
+  public uint VertexOffset;
+  public uint TriangleOffset;
 
-  public uint32_t Vertices[64];
-  public uint8_t3 Indices[126];
+  public uint VertexCount;
+  public uint TriangleCount;
 };
 
 // A mesh is part of one buffer, lod's are ranges into that buffer
 // this is done as an optimisation, so a mesh can be part of a big buffer storing multiple meshes
-public struct Lod {
+public struct Mesh {
   public StructuredBuffer<Vertex>.Handle Vertices;
   public StructuredBuffer<CullData>.Handle MeshletCullData;
   public StructuredBuffer<Meshlet>.Handle Meshlets;
-  uint2 padding0;
+  public StructuredBuffer<uint>.Handle MeshletVertices;
+
+  public float4 Bounds;
+  public StructuredBuffer<uint>.Handle MeshletTriangles;
+
+  public uint MaterialIndex;
+  public uint TransformIndex;
 
   public uint2 LodMeshletRanges[MaxLods];
 
@@ -43,8 +49,6 @@ public struct Lod {
   // The last lod MUST end at 0, thus lod 0 can be set to 0 to disable LOD's.
   // If a range is set to < 0, the object is culled.
   public float LodAreaRange[MaxLods];
-
-  public float4 Bounds;
 
   public bool ScreenSpaceBounds(float3 pos, out float4 aabb) {
     if (pos.z < Bounds.w + CameraData[0].Near) {
@@ -99,12 +103,6 @@ public struct Lod {
 
     return -1;
   }
-};
-
-public struct Mesh {
-  public Lod Lod;
-  public uint MaterialIndex;
-  public uint TransformIndex;
 
   public float4x4 GetTransform() { return ModelTransforms[TransformIndex].ModelMatrix; }
   public float4x4 GetNormalMatrix() { return ModelTransforms[TransformIndex].NormalMatrix; }
@@ -115,6 +113,8 @@ public struct DrawItem {
   public StructuredBuffer<Vertex>.Handle Vertices;
   public StructuredBuffer<Meshlet>.Handle Meshlets;
   public StructuredBuffer<CullData>.Handle MeshletCullData;
+  public StructuredBuffer<uint>.Handle MeshletVertices;
+  public StructuredBuffer<uint>.Handle MeshletTriangles;
 
   public uint MaterialIndex;
   public uint TransformIndex;
@@ -127,6 +127,13 @@ public struct DrawItem {
   public float4x4 GetTransform() { return ModelTransforms[TransformIndex].ModelMatrix; }
   public float4x4 GetNormalMatrix() { return ModelTransforms[TransformIndex].NormalMatrix; }
   public MaterialData GetMaterial() { return MaterialBuffer[MaterialIndex]; }
+
+  public uint3 GetTriangle(uint index) {
+    uint idx = MeshletTriangles[index];
+    return uint3(idx & 0xFFU, (idx >> 8U) & 0xFFU, (idx >> 16U) & 0xFFU);
+  }
+
+  public uint GetVertex(uint index) { return MeshletVertices[index]; }
 };
 
 public struct CullData {

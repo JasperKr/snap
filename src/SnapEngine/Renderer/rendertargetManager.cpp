@@ -230,6 +230,14 @@ auto RenderTargetManager::GetRendertarget(const struct ::Graphics::GraphicsConte
         continue;
       }
 
+      if (view->subresourceRange.baseArrayLayer != 0) {
+        continue;
+      }
+
+      if (view->subresourceRange.baseMipLevel != 0) {
+        continue;
+      }
+
       foundViewMatchingDescriptor = true;
     }
 

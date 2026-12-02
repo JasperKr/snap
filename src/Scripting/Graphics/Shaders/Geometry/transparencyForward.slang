@@ -20,7 +20,6 @@ struct MeshStageOutput {
   float4 tangent : TANGENT;
   float2 tex_coord : TEXCOORDS;
   float4 color : COLOR;
-  float4 previousClip : PREV_CLIP;
   uint meshIndex : MESHIDX;
 };
 
@@ -29,23 +28,22 @@ struct MeshStageOutput {
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126], out primitives uint primdata[126]) {
-
-  uint meshletIndex = payload.MeshletOffset[group];
-
-  if (meshletIndex >= payload.MeshletCount) {
+  if (group >= payload.MeshletCount) {
     return;
   }
 
+  uint meshletIndex = payload.MeshletOffset[group];
   uint meshIdx = payload.MeshIndices[group];
+
   DrawItem item = DrawItems[meshIdx];
   Meshlet meshlet = item.Meshlets[meshletIndex];
 
-  SetMeshOutputCounts(meshlet.VertexCount, meshlet.PrimitiveCount);
+  SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
 
   Transform transform = GetModelTransform(item.TransformIndex);
 
   if (instance < meshlet.VertexCount) {
-    uint vertexIndex = meshlet.Vertices[instance];
+    uint vertexIndex = item.MeshletVertices[instance + meshlet.VertexOffset];
     Vertex vertex = item.Vertices[vertexIndex];
 
     MeshStageOutput outVtx;
@@ -53,7 +51,6 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     float4 worldPos = mul(float4(vertex.Position, 1.0), transform.ModelMatrix);
     outVtx.worldPos = worldPos.xyz;
     outVtx.sv_position = mul(CameraData[0].ViewProjectionMatrix, worldPos);
-    outVtx.previousClip = mul(CameraData[1].ViewProjectionMatrix, worldPos);
 
     float3x3 NormalMatrix = float3x3(transform.NormalMatrix);
 
@@ -70,8 +67,8 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     vertices[instance] = outVtx;
   }
 
-  if (instance < meshlet.PrimitiveCount) {
-    triangles[instance] = meshlet.Indices[instance];
+  if (instance < meshlet.TriangleCount) {
+    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset / 3);
   }
 }
 
@@ -91,11 +88,8 @@ float4 fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontFace) {
   float4 texColor = matData.AlbedoOrDefault(input.tex_coord);
 
   float alpha = texColor.a * matData.albedoFactor.a;
-
   float3 albedo = texColor.rgb * matData.albedoFactor.rgb;
-
   float2 metallicRoughness = matData.MetallicRoughnessOrDefault(input.tex_coord);
-
   float3 normalMap = normalize(matData.NormalOrDefault(input.tex_coord) * 2.0f - 1.0f);
 
   float3 bitangent = cross(normal, tangent.xyz) * tangent.w;

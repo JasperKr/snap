@@ -83,8 +83,9 @@ inline auto GetUniqueName(const char *baseName) -> std::string { return GetUniqu
 
 struct VertexData {
   float position[3]; // NOLINT
-  float texcoord[2]; // NOLINT
   uint32_t normal;
+
+  float texcoord[2]; // NOLINT
   uint32_t tangent;
   uint32_t color;
 };
@@ -458,35 +459,6 @@ auto GetVkFormat(fastgltf::ComponentType type, int componentCount) -> Result<VkF
   }
 }
 
-auto ExtractVertexFormat(const fastgltf::Asset &asset, const fastgltf::Primitive &primitive) -> Result<Graphics::VertexFormat> {
-  if (primitive.attributes.empty()) {
-    return Error::Unexpected("Primitive is missing attributes.");
-  }
-
-  std::vector<Graphics::VertexComponent> attributes;
-
-  for (const auto &[semantic, accessorIndex] : primitive.attributes) {
-    const fastgltf::Accessor &accessor = asset.accessors.at(accessorIndex);
-
-    auto size = fastgltf::getComponentByteSize(accessor.componentType);
-    auto count = static_cast<int>(fastgltf::getNumComponents(accessor.type));
-
-    auto formatResult = GetVkFormat(accessor.componentType, count);
-
-    if (Error::IsError(formatResult)) {
-      return formatResult.error();
-    }
-
-    Graphics::VertexComponent attribute{};
-    attribute.format = formatResult.value();
-    attribute.name = semantic;
-    attribute.binding = 0;
-    attributes.emplace_back(attribute);
-  }
-
-  return Graphics::VertexFormat(attributes);
-}
-
 /// Normalize an integer attribute value to float [0,1] or [-1,1].
 /// Writes `compCount` floats (each 4 bytes) into `dst`.
 inline void NormalizeAttribute(const uint8_t *__restrict src, uint8_t *__restrict dst, fastgltf::ComponentType compType, size_t compCount) {
@@ -642,30 +614,6 @@ inline auto TriangleTangent(Math::Vec3 vert0, Math::Vec3 vert1, Math::Vec3 vert2
   return tangent.Normalize();
 }
 
-static auto DecodeVertexIndex(const std::vector<uint8_t> &indices, VkIndexType indexType, size_t linearIndex) -> size_t {
-  const auto *indexBytes = indices.data();
-  switch (indexType) {
-  case VK_INDEX_TYPE_UINT8_EXT:
-    return static_cast<size_t>(indexBytes[linearIndex]); // NOLINT
-  case VK_INDEX_TYPE_UINT16: {
-    uint16_t value = 0;
-    memcpy(&value,
-           indexBytes + (linearIndex * sizeof(uint16_t)), // NOLINT
-           sizeof(uint16_t));
-    return static_cast<size_t>(value);
-  }
-  case VK_INDEX_TYPE_UINT32: {
-    uint32_t value = 0;
-    memcpy(&value,
-           indexBytes + (linearIndex * sizeof(uint32_t)), // NOLINT
-           sizeof(uint32_t));
-    return static_cast<size_t>(value);
-  }
-  default:
-    return linearIndex;
-  }
-}
-
 struct MikkUserData {
   uint8_t *vertexData;
   const uint8_t *indexData;
@@ -714,10 +662,8 @@ struct Attribute {
 };
 
 static const auto attributes = std::array<Attribute, 5>{
-    Attribute{.name = "POSITION", .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = 0},
-    Attribute{.name = "TEXCOORD_0", .format = VK_FORMAT_R32_UINT, .offset = 12},
-    Attribute{.name = "NORMAL", .format = VK_FORMAT_R32G32_SFLOAT, .offset = 16},
-    Attribute{.name = "TANGENT", .format = VK_FORMAT_R32_UINT, .offset = 24},
+    Attribute{.name = "POSITION", .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = 0}, Attribute{.name = "NORMAL", .format = VK_FORMAT_R32_UINT, .offset = 12},
+    Attribute{.name = "TEXCOORD_0", .format = VK_FORMAT_R32G32_SFLOAT, .offset = 16}, Attribute{.name = "TANGENT", .format = VK_FORMAT_R32_UINT, .offset = 24},
     Attribute{.name = "COLOR_0", .format = VK_FORMAT_R32_UINT, .offset = 28},
 };
 
@@ -872,6 +818,7 @@ LoadVertexData(const fastgltf::Asset &asset, const fastgltf::Primitive &primitiv
 
   // Determine vertex count from first accessor.
   const size_t vertexCount = asset.accessors.at(primitive.attributes.begin()->accessorIndex).count;
+  PrintInfo("VTX CNT: {}", vertexCount);
 
   std::vector<VertexData> result(vertexCount);
 
@@ -1003,25 +950,21 @@ inline auto LoadIndexData(const fastgltf::Asset &asset, const fastgltf::Primitiv
                                   finalLength);
 }
 
-template <typename IndexT> void OptimizeMesh(std::span<IndexT> indices, std::vector<VertexData> &vertices, size_t vertexCount, size_t vertexStride) {
+template <typename IndexT> void OptimizeMesh(std::span<IndexT> indices, std::vector<VertexData> &vertices, size_t vertexCount) {
   ZoneScoped;
 
   size_t indexCount = indices.size();
 
   thread_local std::vector<unsigned int> remap;
-  remap.resize(vertexCount * vertexStride);
+  remap.resize(vertexCount);
 
-  size_t newVertexCount = meshopt_generateVertexRemap(remap.data(), indices.data(), indexCount, vertices.data(), vertexCount, vertexStride);
-
+  size_t newVertexCount = meshopt_generateVertexRemap(remap.data(), indices.data(), indexCount, vertices.data(), vertexCount, sizeof(VertexData));
   meshopt_remapIndexBuffer(indices.data(), indices.data(), indexCount, remap.data());
-
-  meshopt_remapVertexBuffer(vertices.data(), vertices.data(), vertexCount, vertexStride, remap.data());
-
+  meshopt_remapVertexBuffer(vertices.data(), vertices.data(), vertexCount, sizeof(VertexData), remap.data());
   meshopt_optimizeVertexCache(indices.data(), indices.data(), indexCount, newVertexCount);
+  meshopt_optimizeVertexFetch(vertices.data(), indices.data(), indexCount, vertices.data(), newVertexCount, sizeof(VertexData));
 
-  meshopt_optimizeVertexFetch(vertices.data(), indices.data(), indexCount, vertices.data(), newVertexCount, vertexStride);
-
-  vertices.resize(newVertexCount * vertexStride);
+  vertices.resize(newVertexCount);
 }
 
 auto GetInterleavedStride(const Graphics::VertexFormat &format) -> size_t {
@@ -1032,89 +975,76 @@ auto GetInterleavedStride(const Graphics::VertexFormat &format) -> size_t {
   return stride;
 }
 
-auto DeinterleaveVertexData(const std::vector<uint8_t> &interleavedData) -> std::vector<std::vector<uint8_t>> {
-  ZoneScoped;
-
-  struct VertexData {
-    float position[3]; // NOLINT
-    float texcoord[2]; // NOLINT
-    uint32_t normal;
-    uint32_t tangent;
-    uint32_t color;
-  };
-
-  size_t vertexCount = interleavedData.size() / sizeof(VertexData);
-
-  const auto *__restrict vertexArray = // NOLINTNEXTLINE
-      reinterpret_cast<const VertexData *>(interleavedData.data());
-
-  auto positionStride = sizeof(float) * 3;
-  auto texcoordStride = sizeof(float) * 2;
-  auto normalTangentStride = sizeof(uint32_t) * 2;
-  auto colorStride = sizeof(uint32_t);
-
-  auto positionData = std::vector<uint8_t>(vertexCount * positionStride);
-  auto texcoordData = std::vector<uint8_t>(vertexCount * texcoordStride);
-  auto normalTangentData = std::vector<uint8_t>(vertexCount * normalTangentStride);
-  auto colorData = std::vector<uint8_t>(vertexCount * colorStride);
-
-  auto *__restrict positionPtr = positionData.data();
-  auto *__restrict texcoordPtr = texcoordData.data();
-  auto *__restrict normalTangentPtr = normalTangentData.data();
-  auto *__restrict colorPtr = colorData.data();
-
-  for (int vertex = 0; vertex < vertexCount; ++vertex) {
-    const auto &srcVertex = vertexArray[vertex]; // NOLINT
-
-    // NOLINTNEXTLINE
-    memcpy(positionPtr + (vertex * positionStride), &srcVertex.position, positionStride);
-    // NOLINTNEXTLINE
-    memcpy(texcoordPtr + (vertex * texcoordStride), &srcVertex.texcoord, texcoordStride);
-    // NOLINTNEXTLINE
-    memcpy(normalTangentPtr + (vertex * normalTangentStride), &srcVertex.normal, normalTangentStride);
-    // NOLINTNEXTLINE
-    memcpy(colorPtr + (vertex * colorStride), &srcVertex.color, colorStride);
-  }
-
-  return {positionData, texcoordData, normalTangentData, colorData};
-}
-
 inline auto OptimiseMesh(MeshLoadInfo &info) {
   ZoneScoped;
 
-  auto vertexCount = info.Vertices.size();
+  size_t indexCount = 0;
+  PrintInfo("Vertex count: {}", info.Vertices.size());
 
   switch (info.IndexType) {
   case VK_INDEX_TYPE_UINT8:
+    indexCount = info.Indices.size() / sizeof(uint8_t);
     OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint8_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint8_t)), info.Vertices, vertexCount, sizeof(VertexData));
+        std::span(reinterpret_cast<uint8_t *>(info.Indices.data()), indexCount), info.Vertices, info.Vertices.size());
     break;
   case VK_INDEX_TYPE_UINT16:
+    indexCount = info.Indices.size() / sizeof(uint16_t);
     OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint16_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint16_t)), info.Vertices, vertexCount, sizeof(VertexData));
+        std::span(reinterpret_cast<uint16_t *>(info.Indices.data()), indexCount), info.Vertices, info.Vertices.size());
     break;
   case VK_INDEX_TYPE_UINT32:
+    indexCount = info.Indices.size() / sizeof(uint32_t);
     OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint32_t *>(info.Indices.data()), info.Indices.size() / sizeof(uint32_t)), info.Vertices, vertexCount, sizeof(VertexData));
+        std::span(reinterpret_cast<uint32_t *>(info.Indices.data()), indexCount), info.Vertices, info.Vertices.size());
     break;
   case VK_INDEX_TYPE_NONE_KHR:
   case VK_INDEX_TYPE_MAX_ENUM:
     break;
   }
 
+  PrintInfo("Index count: {}", indexCount);
+
   const size_t max_vertices = 64;
   const size_t max_triangles = 126;
   const float cone_weight = 0.25F;
+  size_t max_meshlets = 0;
+  size_t meshlet_count = 0;
 
-  size_t max_meshlets = meshopt_buildMeshletsBound(info.Indices.size(), max_vertices, max_triangles);
+  {
+    ZoneScopedN("Calculate max meshlets");
+    max_meshlets = meshopt_buildMeshletsBound(indexCount, max_vertices, max_triangles);
+  }
 
   info.Meshlets.resize(max_meshlets);
-  info.MeshletVertices.resize(info.Indices.size());
-  info.MeshletTriangles.resize(info.Indices.size());
+  info.MeshletVertices.resize(indexCount);
+  info.MeshletTriangles.resize(indexCount);
 
-  size_t meshlet_count =
-      meshopt_buildMeshlets(info.Meshlets.data(), info.MeshletVertices.data(), info.MeshletTriangles.data(), info.Indices.data(), info.Indices.size(),
-                            &info.Vertices[0].position[0], info.Vertices.size(), sizeof(VertexData), max_vertices, max_triangles, cone_weight);
+  auto *vertexData = reinterpret_cast<float *>(info.Vertices.data()); // NOLINT
+
+  {
+    ZoneScopedN("Build meshlets");
+
+    switch (info.IndexType) {
+    case VK_INDEX_TYPE_UINT8:
+      meshlet_count = meshopt_buildMeshlets(info.Meshlets.data(), info.MeshletVertices.data(), info.MeshletTriangles.data(), // NOLINTNEXTLINE
+                                            reinterpret_cast<uint8_t *>(info.Indices.data()), indexCount, vertexData, info.Vertices.size(), sizeof(VertexData),
+                                            max_vertices, max_triangles, cone_weight);
+      break;
+    case VK_INDEX_TYPE_UINT16:
+      meshlet_count = meshopt_buildMeshlets(info.Meshlets.data(), info.MeshletVertices.data(), info.MeshletTriangles.data(), // NOLINTNEXTLINE
+                                            reinterpret_cast<uint16_t *>(info.Indices.data()), indexCount, vertexData, info.Vertices.size(), sizeof(VertexData),
+                                            max_vertices, max_triangles, cone_weight);
+      break;
+    case VK_INDEX_TYPE_UINT32:
+      meshlet_count = meshopt_buildMeshlets(info.Meshlets.data(), info.MeshletVertices.data(), info.MeshletTriangles.data(), // NOLINTNEXTLINE
+                                            reinterpret_cast<uint32_t *>(info.Indices.data()), indexCount, vertexData, info.Vertices.size(), sizeof(VertexData),
+                                            max_vertices, max_triangles, cone_weight);
+      break;
+    case VK_INDEX_TYPE_NONE_KHR:
+    case VK_INDEX_TYPE_MAX_ENUM:
+      break;
+    }
+  }
 
   const meshopt_Meshlet &last = info.Meshlets[meshlet_count - 1];
 
@@ -1125,13 +1055,28 @@ inline auto OptimiseMesh(MeshLoadInfo &info) {
   info.MeshletsBounds.reserve(info.Meshlets.size());
 
   for (auto &meshlet : info.Meshlets) {
-    // meshopt_optimizeMeshlet(&info.MeshletVertices[meshlet.vertex_offset], &info.MeshletTriangles[meshlet.triangle_offset], meshlet.triangle_count,
-    //                         meshlet.vertex_count);
+    ZoneScopedN("Load meshlet");
+    meshopt_optimizeMeshlet(&info.MeshletVertices[meshlet.vertex_offset], &info.MeshletTriangles[meshlet.triangle_offset], meshlet.triangle_count,
+                            meshlet.vertex_count);
 
     info.MeshletsBounds.emplace_back(meshopt_computeMeshletBounds(&info.MeshletVertices[meshlet.vertex_offset], &info.MeshletTriangles[meshlet.triangle_offset],
-                                                                  meshlet.triangle_count, &info.Vertices[0].position[0], info.Vertices.size(),
-                                                                  sizeof(VertexData)));
+                                                                  meshlet.triangle_count, vertexData, info.Vertices.size(), sizeof(VertexData)));
   }
+
+  // int idx = 0;
+  // for (const auto vtx : info.Vertices) {
+  //   PrintInfo("Vertex: {}, aka ({}, {}, {})", idx++, vtx.position[0], vtx.position[1], vtx.position[2]);
+  // }
+
+  // for (const auto vtx : info.MeshletVertices) {
+  //   auto &vertex = info.Vertices[vtx];
+  //   PrintInfo("Meshlet VTX: {}, aka ({}, {}, {})", vtx, vertex.position[0], vertex.position[1], vertex.position[2]);
+  // }
+
+  // for (const auto idx : info.MeshletTriangles) {
+  //   auto &vertex = info.Vertices[info.MeshletVertices[idx]];
+  //   PrintInfo("Meshlet IDX: {}, aka {}; ({}, {}, {})", idx, info.MeshletVertices[idx], vertex.position[0], vertex.position[1], vertex.position[2]);
+  // }
 }
 
 inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *world, MeshLoadInfo &info, const fastgltf::Asset &asset,
@@ -1149,37 +1094,48 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
                                                          .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                                                          .stagingBuffer = false,
                                                          .persistentMapping = false,
-                                                         .debugName = "Meshlet vertices"};
+                                                         .debugName = "Vertices"};
 
   auto vertexBuffer = CHECK_RES(Graphics::Buffer::Create(context, verticesCreateInfo));
 
   auto vertexSpan = std::span<VertexData>(info.Vertices);
   CHECK_ERR(vertexBuffer->SetData(context, vertexSpan));
 
-  struct Meshlet {
-    uint32_t VertexCount;
-    uint32_t PrimitiveCount;
+  auto meshletVerticesCreateInfo = Graphics::BufferCreationInfo{.size = info.MeshletVertices.size() * sizeof(uint32_t),
+                                                                .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
+                                                                .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                                .stagingBuffer = false,
+                                                                .persistentMapping = false,
+                                                                .debugName = "Meshlet vertices"};
 
-    std::array<uint32_t, 64> Vertices;
-    std::array<uint8_t, 126UL * 3> Indices;
-  };
+  auto meshletVertexBuffer = CHECK_RES(Graphics::Buffer::Create(context, meshletVerticesCreateInfo));
 
-  std::vector<Meshlet> meshlets;
-  meshlets.reserve(info.Meshlets.size());
+  auto meshletVerticesSpan = std::span<uint32_t>(info.MeshletVertices);
+  CHECK_ERR(meshletVertexBuffer->SetData(context, meshletVerticesSpan));
 
-  for (const auto &meshletInfo : info.Meshlets) {
-    auto meshlet = Meshlet{
-        .VertexCount = meshletInfo.vertex_count,
-        .PrimitiveCount = meshletInfo.triangle_count,
-    };
+  auto trianglesCreateInfo = Graphics::BufferCreationInfo{.size = info.MeshletTriangles.size() / 3 * sizeof(uint32_t),
+                                                          .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
+                                                          .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                          .stagingBuffer = false,
+                                                          .persistentMapping = false,
+                                                          .debugName = "Meshlet triangles"};
 
-    memcpy(meshlet.Vertices.data(), &info.MeshletVertices.at(meshletInfo.vertex_offset), meshletInfo.vertex_count);
-    memcpy(meshlet.Indices.data(), &info.MeshletTriangles.at(meshletInfo.triangle_offset), meshletInfo.triangle_count);
+  auto meshletTriangleBuffer = CHECK_RES(Graphics::Buffer::Create(context, trianglesCreateInfo));
+  std::vector<uint32_t> meshletTriangles;
+  meshletTriangles.reserve(info.MeshletTriangles.size() / 3);
 
-    meshlets.emplace_back(meshlet);
+  for (int i = 0; i < info.MeshletTriangles.size(); i += 3) {
+    uint32_t idx0 = info.MeshletTriangles.at(i);
+    uint32_t idx1 = info.MeshletTriangles.at(i + 1);
+    uint32_t idx2 = info.MeshletTriangles.at(i + 2);
+
+    meshletTriangles.emplace_back(idx0 | (idx1 << 8U) | (idx2 << 16U));
   }
 
-  auto meshletsCreateInfo = Graphics::BufferCreationInfo{.size = info.Meshlets.size() * sizeof(Meshlet),
+  auto meshletTrianglesSpan = std::span<uint32_t>(meshletTriangles);
+  CHECK_ERR(meshletTriangleBuffer->SetData(context, meshletTrianglesSpan));
+
+  auto meshletsCreateInfo = Graphics::BufferCreationInfo{.size = info.Meshlets.size() * sizeof(meshopt_Meshlet),
                                                          .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
                                                          .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                                                          .stagingBuffer = false,
@@ -1187,19 +1143,19 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
                                                          .debugName = "Meshlets"};
 
   auto meshletBuffer = CHECK_RES(Graphics::Buffer::Create(context, meshletsCreateInfo));
-  auto meshletSpan = std::span<Meshlet>(meshlets);
+  auto meshletSpan = std::span<meshopt_Meshlet>(info.Meshlets);
   CHECK_ERR(meshletBuffer->SetData(context, meshletSpan));
 
   struct CullData {
     explicit CullData(meshopt_Bounds bounds)
         : BoundingSpherePosition(bounds.center[0], bounds.center[1], bounds.center[2]), BoundingSphereRadius(bounds.radius),
           ConePosition(bounds.cone_apex[0], bounds.cone_apex[1], bounds.cone_apex[2]) {
-      auto axis_x = static_cast<int8_t>(std::lround(bounds.cone_axis[0] * 127.0F));
-      auto axis_y = static_cast<int8_t>(std::lround(bounds.cone_axis[1] * 127.0F));
-      auto axis_z = static_cast<int8_t>(std::lround(bounds.cone_axis[2] * 127.0F));
-      auto theta = static_cast<int8_t>(std::lround(bounds.cone_cutoff * 127.0F));
+      uint32_t axis_x = static_cast<uint8_t>(bounds.cone_axis_s8[0]);
+      uint32_t axis_y = static_cast<uint8_t>(bounds.cone_axis_s8[1]);
+      uint32_t axis_z = static_cast<uint8_t>(bounds.cone_axis_s8[2]);
+      uint32_t theta = static_cast<uint8_t>(bounds.cone_cutoff_s8);
 
-      ConeData = (uint32_t)axis_x | (uint32_t)axis_y << 8U | (uint32_t)axis_z << 16U | (uint32_t)theta << 24U;
+      ConeData = axis_x | axis_y << 8U | axis_z << 16U | theta << 24U;
     }
 
     Math::Vec3 BoundingSpherePosition;
@@ -1216,7 +1172,7 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
     meshletCullData.emplace_back(bounds);
   }
 
-  auto meshletCullDataCreateInfo = Graphics::BufferCreationInfo{.size = info.Meshlets.size() * sizeof(Meshlet),
+  auto meshletCullDataCreateInfo = Graphics::BufferCreationInfo{.size = info.Meshlets.size() * sizeof(CullData),
                                                                 .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
                                                                 .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                                                                 .stagingBuffer = false,
@@ -1233,7 +1189,9 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
       .vertices = vertexBuffer,
       .meshlets = meshletBuffer,
       .culldata = meshletCullDataBuffer,
-      .DrawRanges = {{0, static_cast<uint32_t>(meshlets.size())}},
+      .meshletVertices = meshletVertexBuffer,
+      .meshletTriangles = meshletTriangleBuffer,
+      .DrawRanges = {{0, static_cast<uint32_t>(info.Meshlets.size())}},
       .LodAreaRanges = {0},
   });
 
@@ -1284,6 +1242,12 @@ inline auto LoadMeshVertexData(MeshVertexDataLoadInfo &info, MeshLoadInfo &outpu
   }
 
   output.Vertices = CHECK_RES(LoadVertexData(*info.Asset, *info.Primitive, output.Indices, output.IndexType));
+  if (output.Indices.empty()) {
+    std::vector<uint32_t> indices;
+    std::ranges::iota(indices, output.Vertices.size());
+    output.IndexType = VK_INDEX_TYPE_UINT32;
+    output.Indices = std::vector<uint8_t>(indices.data(), indices.data() + (indices.size() * sizeof(uint32_t))); // NOLINT
+  }
 
   return {};
 }

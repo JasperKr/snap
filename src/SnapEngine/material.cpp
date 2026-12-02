@@ -69,6 +69,7 @@ auto LuaMaterial::wrap_setCullMode(lua_State *state) -> int {
   }
 
   material->cullMode = result.value();
+  material->dirty = true;
   return 0;
 }
 
@@ -92,6 +93,7 @@ auto LuaMaterial::wrap_setAlphaMode(lua_State *state) -> int {
   }
 
   material->alphaMode = result.value();
+  material->dirty = true;
   return 0;
 }
 
@@ -263,6 +265,7 @@ auto Material::Write(const Graphics::GraphicsContext &context) -> Error {
 
   materialData.alphaCutoff = alphaCutoff;
   materialData.alphaMode = static_cast<uint32_t>(alphaMode);
+  materialData.cullMode = static_cast<uint32_t>(cullMode);
 
   CHECK_ERR(WriteAddress(context, albedoTexture, materialData.AlbedoAddress));
   CHECK_ERR(WriteAddress(context, normalTexture, materialData.NormalAddress));

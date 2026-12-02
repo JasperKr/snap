@@ -10,7 +10,7 @@ uniform StructuredBuffer<DrawItem>.Handle DrawItems;
 uniform StructuredBuffer<uint>.Handle DrawItemCount;
 uniform uint MaterialVariant;
 
-bool IsVisible(CullData cullData, uint transformIndex) {
+bool IsVisible(CullData cullData, uint transformIndex, CullMode cullmode) {
   float4x4 worldMatrix = GetModelMatrix(transformIndex);
   float4 center = mul(float4(cullData.BoundingSpherePosition, 1), worldMatrix);
   float4 coneCenter = mul(float4(cullData.ConePosition, 1), worldMatrix);
@@ -21,28 +21,42 @@ bool IsVisible(CullData cullData, uint transformIndex) {
     }
   }
 
+  if (cullmode == CullMode.None) {
+    return true;
+  }
+
   float4 normalCone = cullData.GetCone();
   if (normalCone.w == 1.0) {
     return true;
   }
 
   float3 axis = normalize(mul(float4(normalCone.xyz, 0), worldMatrix)).xyz;
-  float3 view = normalize(CameraData[0].Position - coneCenter.xyz);
+  float3 view = normalize(coneCenter.xyz - CameraData[0].Position);
 
-  if (dot(view, -axis) > normalCone.w) {
+  if (cullmode == CullMode.Back) {
+    axis *= -1.0f;
+  }
+
+  if (dot(view, axis) >= normalCone.w) {
     return false;
   }
 
   return true;
 }
 
-uint SearchInvocation(uint invocationID, out bool success) {
+uint SearchInvocation(uint target, out bool success) {
+  uint count = DrawItemCount[MaterialVariant];
+
+  if (count == 0) {
+    success = false;
+    return 0;
+  }
+
   int low = 0;
-  int high = DrawItemCount[MaterialVariant];
+  int high = DrawItemCount[MaterialVariant] - 1;
+  int iter = 0;
 
-  uint target = invocationID;
-
-  while (low <= high) {
+  while (low <= high && iter++ < 64) {
     int mid = ((high - low) / 2U) + low;
     DrawItem currentItem = DrawItems[mid];
 
@@ -63,39 +77,45 @@ uint SearchInvocation(uint invocationID, out bool success) {
   }
 
   success = false;
-  return uint32_t.maxValue;
+  return 0;
 }
 
 groupshared TaskPayload output;
+// groupshared Atomic<uint32_t> visibleMeshCount;
 
 [shader("amplification")]
 [outputtopology("triangle")]
 [WaveSize(64)]
 [numthreads(64, 1, 1)]
-void amplificationMain(uint invocationID: SV_DispatchThreadID) {
+void amplificationMain(uint invocationID: SV_DispatchThreadID, uint localID: SV_GroupThreadID) {
   bool success = false;
-  bool visible = false;
+  bool visible = true;
 
   uint invocation = SearchInvocation(invocationID, success);
-  uint localMeshletIndex;
+  uint localMeshletIndex = 0;
 
   if (success) {
     DrawItem drawItem = DrawItems[invocation];
-
     localMeshletIndex = invocationID - drawItem.PrefixOffset;
-    CullData data = drawItem.MeshletCullData[localMeshletIndex];
 
-    visible = IsVisible(data, drawItem.TransformIndex);
+    if (localMeshletIndex < drawItem.MeshletCount) {
+      CullData data = drawItem.MeshletCullData[localMeshletIndex];
+      MaterialData material = drawItem.GetMaterial();
+
+      visible = IsVisible(data, drawItem.TransformIndex, material.cullMode);
+    }
   }
 
-  uint count = WaveActiveCountBits(visible);
-  uint offset = WavePrefixCountBits(visible);
+  uint count = WaveActiveCountBits(success && visible);
+  uint offset = WavePrefixCountBits(success && visible);
 
-  if (visible) {
+  if (success && visible) {
     output.MeshIndices[offset] = invocation;
     output.MeshletOffset[offset] = uint16_t(localMeshletIndex);
   }
 
-  output.MeshletCount = count;
-  DispatchMesh(count, 1, 1, output);
+  if (localID == 0) {
+    output.MeshletCount = count;
+    DispatchMesh(count, 1, 1, output);
+  }
 }

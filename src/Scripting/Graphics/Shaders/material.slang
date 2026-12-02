@@ -8,8 +8,9 @@ public enum AlphaMode : uint {
 
 public enum CullMode : uint {
   None = 0,
-  Back = 1,
-  Front = 2,
+  Front = 1,
+  Back = 2,
+  All = 3,
 };
 
 public struct MaterialData {

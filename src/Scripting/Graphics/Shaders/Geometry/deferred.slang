@@ -10,6 +10,8 @@ import transform;
 #include "Geometry/Indirect/cullPrecise.slang"
 import Indirect.meshletPayload;
 
+import random;
+
 struct MeshStageOutput {
   float4 sv_position : SV_Position;
   float3 normal : NORMAL;
@@ -19,6 +21,7 @@ struct MeshStageOutput {
   float4 currentClip : CURRENT_CLIP;
   float4 previousClip : PREV_CLIP;
   uint meshIndex : MESHIDX;
+  uint meshletIndex : MESHLETIDX;
 };
 
 [shader("mesh")]
@@ -26,23 +29,22 @@ struct MeshStageOutput {
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
-
-  uint meshletIndex = payload.MeshletOffset[group];
-
-  if (meshletIndex >= payload.MeshletCount) {
+  if (group >= payload.MeshletCount) {
     return;
   }
 
+  uint meshletIndex = payload.MeshletOffset[group];
   uint meshIdx = payload.MeshIndices[group];
+
   DrawItem item = DrawItems[meshIdx];
   Meshlet meshlet = item.Meshlets[meshletIndex];
 
-  SetMeshOutputCounts(meshlet.VertexCount, meshlet.PrimitiveCount);
+  SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
 
   Transform transform = GetModelTransform(item.TransformIndex);
 
   if (instance < meshlet.VertexCount) {
-    uint vertexIndex = meshlet.Vertices[instance];
+    uint vertexIndex = item.MeshletVertices[instance + meshlet.VertexOffset];
     Vertex vertex = item.Vertices[vertexIndex];
 
     MeshStageOutput outVtx;
@@ -63,12 +65,13 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
 
     outVtx.color = vertex.GetColor();
     outVtx.meshIndex = meshIdx;
+    outVtx.meshletIndex = meshletIndex;
 
     vertices[instance] = outVtx;
   }
 
-  if (instance < meshlet.PrimitiveCount) {
-    triangles[instance] = meshlet.Indices[instance];
+  if (instance < meshlet.TriangleCount) {
+    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset / 3);
   }
 }
 
@@ -94,6 +97,11 @@ FragmentOutput fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontF
   float4 texColor = matData.AlbedoOrDefault(input.tex_coord);
 
   float3 albedo = texColor.rgb * matData.albedoFactor.rgb;
+
+  uint colorRngState = input.meshletIndex;
+  albedo.r = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
+  albedo.g = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
+  albedo.b = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
 
   float2 metallicRoughness = matData.MetallicRoughnessOrDefault(input.tex_coord);
 

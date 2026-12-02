@@ -130,10 +130,38 @@ const std::vector<Graphics::BufferComponent> LightProbeBufferComponents = {
     },
 };
 
-const std::vector<Graphics::BufferComponent> LODComponents = {
+const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
     Graphics::BufferComponent{
         .name = "Vertices",
         .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "CullData",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "Meshlets",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "MeshletVertices",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "Bounds",
+        .format = VK_FORMAT_R32G32B32A32_SFLOAT,
+    },
+    Graphics::BufferComponent{
+        .name = "MeshletTriangles",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "MaterialIndex",
+        .format = VK_FORMAT_R32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "TransformIndex",
+        .format = VK_FORMAT_R32_UINT,
     },
     Graphics::BufferComponent{
         .name = "DrawRanges",
@@ -145,47 +173,22 @@ const std::vector<Graphics::BufferComponent> LODComponents = {
         .format = VK_FORMAT_R32_SFLOAT,
         .arraySize = 8,
     },
-    Graphics::BufferComponent{
-        .name = "BoundsMin",
-        .format = VK_FORMAT_R32G32B32A32_SFLOAT,
-    },
-    Graphics::BufferComponent{
-        .name = "BoundsMax",
-        .format = VK_FORMAT_R32G32B32A32_SFLOAT,
-    },
-};
-
-const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
-    Graphics::BufferComponent{
-        .name = "Lod",
-        .format = Graphics::BufferFormat(LODComponents),
-    },
-    Graphics::BufferComponent{
-        .name = "MaterialIndex",
-        .format = VK_FORMAT_R32_UINT,
-    },
-    Graphics::BufferComponent{
-        .name = "TransformIndex",
-        .format = VK_FORMAT_R32_UINT,
-    },
-};
-
-struct GPULOD {
-  Math::Uvec2 VerticesBuffer{};
-  Math::Uvec2 MeshletCullData{};
-  Math::Uvec2 Meshlets{};
-  Math::Uvec2 padding0{};
-
-  std::array<Math::Uvec2, 8> LodMeshletRanges{};
-  std::array<float, 8> LODRanges{};
-
-  Math::Vec4 Bounds; // sphere center + radius
 };
 
 struct GPUMesh {
-  GPULOD Lod;
+  Math::Uvec2 VerticesBuffer{};
+  Math::Uvec2 MeshletCullData{};
+  Math::Uvec2 Meshlets{};
+  Math::Uvec2 MeshletVertices{};
+
+  Math::Vec4 Bounds; // sphere center + radius
+
+  Math::Uvec2 MeshletTriangles{};
   uint32_t MaterialIndex{};
   uint32_t TransformIndex{};
+
+  std::array<Math::Uvec2, 8> LodMeshletRanges{};
+  std::array<float, 8> LODRanges{};
 };
 
 const Graphics::BufferFormat LightProbeBufferFormat{LightProbeBufferComponents};
@@ -222,6 +225,7 @@ struct Renderer {
     std::array<Ref<Graphics::Buffer>, 9> DrawLists;         // 9x draw lists
     std::array<Ref<Graphics::Buffer>, 9> PrefixVisiblities; // 9x visibilities
     Ref<Graphics::Buffer> DrawIndices;                      // 9 element uint buffer
+    Ref<Graphics::Buffer> MeshletCount;                     // 9 element uint buffer
     Ref<Graphics::Buffer> DrawCommands;                     // 9x element command buffer
   };
 

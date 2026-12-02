@@ -23,6 +23,8 @@ struct Geometry { // NOLINT
   Ref<Graphics::Buffer> vertices;
   Ref<Graphics::Buffer> meshlets;
   Ref<Graphics::Buffer> culldata;
+  Ref<Graphics::Buffer> meshletVertices;
+  Ref<Graphics::Buffer> meshletTriangles;
 
   // vertex offset, vertex count per lod
   Math::StackVector<Math::Uvec2, 8> DrawRanges;

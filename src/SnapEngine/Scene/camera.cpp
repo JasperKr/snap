@@ -216,7 +216,7 @@ auto Camera::RenderSkybox(const Graphics::GraphicsContext &context, const Enviro
   Graphics::RenderState::SetDepthMode(false, false, VK_COMPARE_OP_ALWAYS);
 
   CHECK_ERR(Graphics::RenderState::SetRenderTargets(context, {{
-                                                                  .texture = OwnedTextures.DirectLighting,
+                                                                  .texture = OwnedTextures.IncomingLight,
                                                                   .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
                                                               },
                                                               {
@@ -574,7 +574,7 @@ auto Camera::ApplyLighting(const Graphics::GraphicsContext &context, const DrawD
 
   CHECK_ERR(RenderState::SetRenderTargets(context, {{
                                                        .texture = textures.DirectLighting,
-                                                       .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                                       .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, // TODO: Set back to don't care
                                                    }}));
 
   RenderState::SetWindingOrder(VK_FRONT_FACE_CLOCKWISE);

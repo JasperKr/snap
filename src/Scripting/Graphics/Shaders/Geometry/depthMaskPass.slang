@@ -16,23 +16,22 @@ struct MeshStageOutput {
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
-
-  uint meshletIndex = payload.MeshletOffset[group];
-
-  if (meshletIndex >= payload.MeshletCount) {
+  if (group >= payload.MeshletCount) {
     return;
   }
 
+  uint meshletIndex = payload.MeshletOffset[group];
   uint meshIdx = payload.MeshIndices[group];
+
   DrawItem item = DrawItems[meshIdx];
   Meshlet meshlet = item.Meshlets[meshletIndex];
 
-  SetMeshOutputCounts(meshlet.VertexCount, meshlet.PrimitiveCount);
+  SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
 
   Transform transform = GetModelTransform(item.TransformIndex);
 
   if (instance < meshlet.VertexCount) {
-    uint vertexIndex = meshlet.Vertices[instance];
+    uint vertexIndex = item.MeshletVertices[instance + meshlet.VertexOffset];
     Vertex vertex = item.Vertices[vertexIndex];
 
     MeshStageOutput outVtx;
@@ -45,8 +44,8 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     vertices[instance] = outVtx;
   }
 
-  if (instance < meshlet.PrimitiveCount) {
-    triangles[instance] = meshlet.Indices[instance];
+  if (instance < meshlet.TriangleCount) {
+    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset / 3);
   }
 }
 

@@ -616,8 +616,6 @@ auto Shader::Send(const ResolvedKey key, const uint64_t data) const -> Error {
 
   const auto &info = GetUniform(key);
 
-  PrintInfo("{}: {}", Reflect::ResourceKeyToString(info.name), info.offset);
-
   ERR_ASSERT(info.size == 8);
 
   // NOLINTNEXTLINE, pointer arithmetic

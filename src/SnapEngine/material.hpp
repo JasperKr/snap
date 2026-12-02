@@ -41,7 +41,7 @@ struct Material : Identifiable {
     uint32_t alphaMode{};
 
     float alphaCutoff{};
-    uint padding1{};
+    uint cullMode{};
     Math::Uvec2 textureUVIndices{};
 
     Math::Uvec2 AlbedoAddress{};

@@ -117,11 +117,13 @@ auto Renderer::InitializeMaterialBuffer(const Graphics::GraphicsContext &context
 auto Renderer::InitializeMeshBuffer(const Graphics::GraphicsContext &context, size_t initialSize) -> Error {
   const Graphics::StructuredBufferCreationInfo meshBufferCreateInfo{
       .memoryFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-      .usageFlags = static_cast<uint32_t>(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+      .usageFlags = static_cast<uint32_t>(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
       .debugName = "Mesh Buffer",
   };
 
   auto format = Graphics::BufferFormat(MeshBufferComponents);
+
+  ERR_ASSERT(sizeof(GPUMesh) == format.GetStride());
 
   MeshBuffer = CHECK_RES(Graphics::StructuredBuffer::Create(context, format, initialSize, meshBufferCreateInfo));
 
@@ -333,7 +335,7 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   }
 
   Graphics::BufferCreationInfo drawCommandInfo = {
-      .size = sizeof(VkDrawMeshTasksIndirectCommandEXT) * 9,
+      .size = sizeof(uint32_t) * 4 * 9,
       .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
@@ -345,7 +347,7 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
 
   Graphics::BufferCreationInfo drawCountsInfo = {
       .size = sizeof(uint32_t) * 9,
-      .usage = (uint32_t)VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT,
+      .usage = (uint32_t)VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
       .persistentMapping = false,
@@ -353,6 +355,17 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   };
 
   DrawBuffers.DrawIndices = CHECK_RES(Graphics::Buffer::Create(context, drawCountsInfo));
+
+  Graphics::BufferCreationInfo meshletCountInfo = {
+      .size = sizeof(uint32_t) * 9,
+      .usage = (uint32_t)VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT,
+      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .stagingBuffer = false,
+      .persistentMapping = false,
+      .debugName = "Meshlet counts",
+  };
+
+  DrawBuffers.MeshletCount = CHECK_RES(Graphics::Buffer::Create(context, meshletCountInfo));
 
   initialized = true;
   return {};
