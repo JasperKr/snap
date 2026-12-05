@@ -47,7 +47,7 @@ struct BufferReadback : Object {
   bool completed = false;
   Error error = Error::Success();
 
-  std::mutex mutex;
+  mutable std::mutex mutex;
   std::condition_variable conditionVar;
 };
 

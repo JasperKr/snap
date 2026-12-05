@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Graphics/FrameGraph/commands.hpp"
+#include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
 #include <cassert>
 #include <cstdint>
 #include <public/tracy/Tracy.hpp>

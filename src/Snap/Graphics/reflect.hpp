@@ -1,10 +1,8 @@
 #pragma once
 
 #include "Graphics/bufferformat.hpp"
-#include "Graphics/graphicsContext.hpp"
 #include "Graphics/graphicsState.hpp"
 #include "Modules/error.hpp"
-#include "Modules/stackVector.hpp"
 #include "slang/slang.h"
 #include <cstdint>
 #include <memory>
@@ -20,7 +18,8 @@
 
 namespace Graphics {
 struct Shader;
-}
+struct GraphicsContext;
+} // namespace Graphics
 
 namespace Graphics::Reflect {
 
@@ -204,6 +203,6 @@ struct ShaderReflection {
   auto FlattenReflection() -> Error;
 };
 
-auto ReflectShader(const Graphics::GraphicsContext &context, Shader &shader) -> Error;
+auto ReflectShader(const GraphicsContext &context, Shader &shader) -> Error;
 
 } // namespace Graphics::Reflect

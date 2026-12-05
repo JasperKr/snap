@@ -1,9 +1,5 @@
 #pragma once
 
-#include "slang/slang-com-ptr.h"
-#include "slang/slang.h"
-#include <cassert>
-#include <cstdint>
 #include <format>
 #include <string_view>
 
@@ -12,8 +8,8 @@
 #include "tl/expected.hpp"
 #include <vulkan/vulkan.h>
 
-using ErrorCode = int32_t;
-using ErrorLevel = uint16_t;
+using ErrorCode = int;
+using ErrorLevel = unsigned short int;
 
 auto GetStackTrace(ErrorLevel level = 0) -> std::string;
 
@@ -26,7 +22,6 @@ struct [[nodiscard]] Error {
   explicit Error(const tl::expected<T, Error> &result)
     requires(!std::same_as<std::remove_cvref_t<T>, Error>)
   {
-    assert(!result.has_value());
     *this = result.error();
   }
 
@@ -51,16 +46,10 @@ struct [[nodiscard]] Error {
   [[nodiscard]] auto IsError() const -> bool;
   static auto IsError(const tl::expected<void, Error> &expected) -> bool;
   template <typename T> static auto IsError(const tl::expected<T, Error> &expected) -> bool { return !expected.has_value(); }
-  static auto IsError(SlangResult result) -> bool;
   static auto IsSuccess(const Error &error) -> bool;
   [[nodiscard]] auto IsSuccess() const -> bool;
 
   static auto Create(VkResult result) -> Error;
-
-  // NOLINTNEXTLINE
-  static auto Create(SlangResult result, ErrorLevel level = 0) -> Error;
-
-  static auto Create(Slang::ComPtr<slang::IBlob> &diagnosticsBlob, ErrorLevel level = 0) -> Error;
 
   static auto Unexpected(const std::string &message, ErrorCode code = -1) -> tl::unexpected<Error>;
 
@@ -74,19 +63,6 @@ struct [[nodiscard]] Error {
   template <typename... Args> // NOLINTNEXTLINE args forwarding
   static auto Createf(std::string_view format, Args &&...args) -> Error {
     return Create(std::vformat(format, std::make_format_args(args...)), -1, 1);
-  }
-
-  template <typename T> static auto Create(SlangResult result, Slang::ComPtr<slang::IBlob> diagnosticsBlob, T *output = nullptr) -> Error {
-    if (diagnosticsBlob != nullptr && diagnosticsBlob.readRef() != nullptr) {
-      return Create(diagnosticsBlob);
-    }
-    if (IsError(result)) {
-      return Create(result, 1);
-    }
-    if (output == nullptr) {
-      return Create("Output pointer is null", -1, 1);
-    }
-    return Success();
   }
 
   [[nodiscard]] auto AsUnexpected() const -> tl::unexpected<Error>;

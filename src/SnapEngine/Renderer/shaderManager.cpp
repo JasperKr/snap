@@ -1,6 +1,7 @@
 #include "shaderManager.hpp"
 #include "Graphics/graphics.hpp"
 #include "Graphics/shader.hpp"
+#include "Modules/Helpers/parallel.hpp"
 #include "Modules/Helpers/utils.hpp"
 #include "Modules/console.hpp"
 #include "Modules/error.hpp"

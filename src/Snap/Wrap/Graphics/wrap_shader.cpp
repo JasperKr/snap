@@ -12,7 +12,6 @@
 #include "Wrap/wrap_utils.hpp"
 #include <bit>
 #include <cstdint>
-#include <format>
 #include <lua.hpp>
 namespace Wrap::Graphics::Shader {
 

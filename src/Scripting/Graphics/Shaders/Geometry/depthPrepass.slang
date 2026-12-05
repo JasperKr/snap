@@ -13,15 +13,11 @@ struct MeshStageOutput {
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
-  if (group >= payload.MeshletCount) {
-    return;
-  }
-
   uint meshletIndex = payload.MeshletOffset[group];
   uint meshIdx = payload.MeshIndices[group];
 
   DrawItem item = DrawItems[meshIdx];
-  Meshlet meshlet = item.Meshlets[meshletIndex];
+  Meshlet meshlet = item.Meshlets[meshletIndex + item.ArrayOffset];
 
   SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
 

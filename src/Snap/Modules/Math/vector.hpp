@@ -1,6 +1,5 @@
 #pragma once
 
-#include "mathTypes.hpp"
 #include <cstdint>
 #include <optional>
 #include <span>

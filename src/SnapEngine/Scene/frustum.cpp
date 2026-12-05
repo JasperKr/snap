@@ -2,6 +2,7 @@
 #include "Modules/Math/vector.hpp"
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
+#include <algorithm>
 
 namespace Engine {
 

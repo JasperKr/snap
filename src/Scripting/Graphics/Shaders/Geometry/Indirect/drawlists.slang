@@ -195,3 +195,28 @@ public bool IsVisible(CullData cullData, uint transformIndex, CullMode cullmode)
 
   return true;
 }
+
+// #ifdef __DEBUG
+
+[[Flags]]
+public enum RenderError : uint32_t {
+  None = 0,
+  Invalid_Binary_Search_Not_Found,
+  Invalid_Binary_Search_Iteration_Limit,
+  Invalid_Prefix_Sum,
+};
+
+public struct RenderDebugInfo {
+  public uint MeshletCount;
+  public uint ModelCount;
+  public uint MeshletsCulled;
+  public uint ModelsCulled;
+
+  uint3 padding;
+  public uint ErrorCode;
+
+  public uint DrawVariantCounts[9];
+};
+
+public uniform RWStructuredBuffer<RenderDebugInfo>.Handle DebugOutput;
+// #endif

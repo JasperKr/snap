@@ -11,6 +11,7 @@ add_library(SnapEngine
   style.cpp
   defer.cpp
   physics.cpp
+  identifier.cpp
 
   Editor/gui.cpp
   Editor/lineDrawer.cpp

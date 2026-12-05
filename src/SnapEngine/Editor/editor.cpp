@@ -8,10 +8,10 @@
 #include "Graphics/renderState.hpp"
 #include "Graphics/shader.hpp"
 #include "Graphics/uniformWriter.hpp"
+#include "Modules/Helpers/utils.hpp"
 #include "Modules/Math/quaternion.hpp"
 #include "Modules/Math/ray.hpp"
 #include "Modules/Math/vector.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/timer.hpp"
@@ -40,7 +40,9 @@
 #include "flecs/addons/cpp/entity.hpp"
 #include "renderer.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <functional>
 #include <imgui.h>
@@ -249,6 +251,61 @@ inline auto DrawAddComponentPopup(flecs::entity parent) {
 
     ImGui::EndMenu();
   }
+}
+
+inline auto DrawRendererDebugInfo() -> Error {
+#ifndef NDEBUG
+
+  if (ImGui::Begin("Renderer debug info")) {
+    auto &info = Renderer::RendererInstance.DebugInfo;
+
+    ImGui::Text("Meshlets rendered: %u", info.MeshletCount);
+    ImGui::Text("Meshlets culled: %u", info.MeshletsCulled);
+    ImGui::Text("Models rendered: %u", info.ModelCount);
+    ImGui::Text("Models culled: %u", info.ModelsCulled);
+
+    static std::array<const char *, 3> MaterialDrawModes = {"Opaque", "Masked", "Transparent"};
+    static std::array<const char *, 3> CullModes = {"None", "Front", "Back"};
+
+    if (ImGui::BeginTable("Render stage info", 4)) {
+      for (int row = 0; row < 4; row++) {
+        ImGui::TableNextRow();
+        for (int column = 0; column < 4; column++) {
+          ImGui::TableSetColumnIndex(column);
+          if (row == 0) {
+            if (column != 0) {
+              ImGui::Text("%s", MaterialDrawModes.at(column - 1));
+            }
+          } else if (column == 0) {
+            ImGui::Text("%s", CullModes.at(row - 1));
+          } else {
+            ImGui::Text("%u", info.DrawVariantCounts.at(((column - 1) * 3) + row - 1));
+          }
+        }
+      }
+      ImGui::EndTable();
+    }
+
+    using RenderError = Renderer::Renderer::RenderError;
+
+    static Utils::EnumStringHelper<RenderError> ErrorStringHelper{{
+        {"None", RenderError::None},
+        {"Invalid binary search - not found", RenderError::Invalid_Binary_Search_Not_Found},
+        {"Invalid binary search - iteration limit", RenderError::Invalid_Binary_Search_Iteration_Limit},
+        {"Invalid prefix sum", RenderError::Invalid_Prefix_Sum},
+    }};
+
+    if ((uint32_t)info.ErrorCode != 0) {
+      for (const auto bit : Utils::BitMaskRange<uint32_t>(static_cast<uint32_t>(info.ErrorCode))) {
+        ImGui::TextColored(ImVec4(0.9, 0.1, 0.1, 1.0), "Rendering error: %s", ErrorStringHelper.ToString(static_cast<RenderError>(bit)).data());
+      }
+    }
+  }
+
+  ImGui::End();
+#endif
+
+  return {};
 }
 
 inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> void {
@@ -512,7 +569,7 @@ auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera, const
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-auto DrawSceneHierarchy(const Ref<Engine::Scene> &scene) -> Error {
+auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
   if (ImGui::GetTextLineHeightWithSpacing() == 0) {
     return {};
   }
@@ -673,6 +730,8 @@ auto DrawSceneHierarchy(const Ref<Engine::Scene> &scene) -> Error {
   }
 
   ImGui::End();
+
+  CHECK_ERR(DrawRendererDebugInfo());
 
   return {};
 }

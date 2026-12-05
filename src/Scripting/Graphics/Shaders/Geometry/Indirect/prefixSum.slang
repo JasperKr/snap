@@ -31,23 +31,27 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
     var visibility = PrefixVisibilities[previousIndex];
     DrawItem item = DrawItems[previousIndex];
 
-    // If the item has a full prefix sum, we're done
-    if (visibility == PrefixVisibility.Full) {
+#ifdef __DEBUG
+    if (item.MeshletCount == 0) {
+      InterlockedOr(DebugOutput[0].ErrorCode, (uint)RenderError::Invalid_Prefix_Sum);
+    }
+#endif
+
+    // If the item has a prefix sum, we can skip future work
+    if (item.PrefixOffset != 0) {
       prefixOffset += item.PrefixOffset + item.MeshletCount;
       break;
     }
 
-    if (visibility == PrefixVisibility.Partial) {
-      prefixOffset += item.MeshletCount;
-    }
+    prefixOffset += item.MeshletCount;
 
-    if (previousIndex == 0) {
-      break; // Done as well
-    }
+    // Done as well
+    if (previousIndex == 0)
+      break;
 
     previousIndex--;
   }
 
   DrawItems[invocation].PrefixOffset = prefixOffset;
-  PrefixVisibilities[invocation] = PrefixVisibility.Full;
+  // PrefixVisibilities[invocation] = PrefixVisibility.Full;
 }

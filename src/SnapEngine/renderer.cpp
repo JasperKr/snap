@@ -6,11 +6,13 @@
 #include "Graphics/graphicsState.hpp"
 #include "Graphics/shader.hpp"
 #include "Graphics/texture.hpp"
+#include "Modules/Helpers/utils.hpp"
 #include "Modules/color.hpp"
 #include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/filesystem.hpp"
 #include "Modules/imageData.hpp"
+#include "Modules/object.hpp"
 #include "Renderer/rendertargetManager.hpp"
 #include "Renderer/shaderManager.hpp"
 #include "Scene/Lights/directionalLight.hpp"
@@ -23,6 +25,7 @@
 #include "material.hpp"
 #include <cassert>
 #include <cstdint>
+#include <mutex>
 #include <vulkan/vulkan_core.h>
 
 namespace Engine::Renderer {
@@ -253,6 +256,23 @@ auto Renderer::NewFrame(const Graphics::GraphicsContext &context) -> Error {
   CHECK_ERR(NoMaterial.Update(context));
   CHECK_ERR(DefaultMaterial.Update(context));
 
+#ifndef NDEBUG
+  auto readback = CHECK_RES(DrawBuffers.DebugInfo->Readback(context, 0, sizeof(RenderDebugInfo)));
+  DrawBuffers.debugInfoReadbacks.emplace_back(readback);
+
+  CHECK_ERR(DrawBuffers.DebugInfo->Clear(context, 0, 0, sizeof(RenderDebugInfo)));
+
+  Utils::UnorderedErase(DrawBuffers.debugInfoReadbacks, [&](const Ref<Graphics::BufferReadback> &readback) -> bool {
+    std::lock_guard<std::mutex> lock(readback->mutex);
+
+    if (readback->completed) {
+      DebugInfo = *reinterpret_cast<RenderDebugInfo *>(readback->data->GetData()); // NOLINT
+    }
+
+    return readback->completed;
+  });
+#endif
+
   return {};
 }
 auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
@@ -313,7 +333,7 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   for (int i = 0; i < DrawBuffers.DrawLists.size(); i++) {
     Graphics::BufferCreationInfo drawListsInfo = {
         .size = MaxDrawsPerPass * sizeof(uint32_t) * 16,
-        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
         .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         .stagingBuffer = false,
         .persistentMapping = false,
@@ -336,7 +356,7 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
 
   Graphics::BufferCreationInfo drawCommandInfo = {
       .size = (sizeof(uint32_t) * 4) * 9 * 2, // uint32_t * 4: structure size, * 9: draw variants, * 2: draws & prefix sums
-      .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+      .usage = (uint32_t)VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
       .persistentMapping = false,
@@ -344,6 +364,19 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   };
 
   DrawBuffers.DrawCommands = CHECK_RES(Graphics::Buffer::Create(context, drawCommandInfo));
+
+#ifndef NDEBUG
+  Graphics::BufferCreationInfo debugInfo = {
+      .size = sizeof(RenderDebugInfo),
+      .usage = (uint32_t)VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .stagingBuffer = false,
+      .persistentMapping = false,
+      .debugName = "Debug render info",
+  };
+
+  DrawBuffers.DebugInfo = CHECK_RES(Graphics::Buffer::Create(context, debugInfo));
+#endif
 
   Graphics::BufferCreationInfo drawCountsInfo = {
       .size = sizeof(uint32_t) * 9,

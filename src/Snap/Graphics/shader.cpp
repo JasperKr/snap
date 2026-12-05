@@ -13,6 +13,7 @@
 #include "Modules/error.hpp"
 #include "Modules/filesystem.hpp"
 #include "Modules/object.hpp"
+#include "Modules/slangErrorHelper.hpp"
 #include "Modules/window.hpp"
 #include "graphics.hpp"
 #include "slang/slang-com-ptr.h"
@@ -59,7 +60,7 @@ inline auto GetGlobalSlangSession() -> Result<slang::IGlobalSession *> {
     if (SlangSessionCount < MaxConcurrentSlangSessionCount) {
       ZoneScopedN("Create new global session");
 
-      CHECK_NEW_ERR(slang::createGlobalSession(&GlobalSlangSession));
+      CHECK_ERR(SlangError::Create(slang::createGlobalSession(&GlobalSlangSession)));
 
       SessionStorage.emplace_back(GlobalSlangSession);
       SlangSessionCount++;
@@ -289,7 +290,7 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
 
     auto result = globalSession->createSession(sessionDesc, session.writeRef());
 
-    CHECK_NEW_ERR(result);
+    CHECK_ERR(SlangError::Create(result));
   }
 
   Slang::ComPtr<slang::IBlob> diagnosticsBlob;
@@ -326,7 +327,7 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
 
     auto result = shader->slangModule->findEntryPointByName(entryPointName.c_str(), entryPoint.writeRef());
 
-    if (entryPoint.readRef() == nullptr || Error::IsError(result)) {
+    if (entryPoint.readRef() == nullptr || SlangError::IsError(result)) {
       continue;
     }
 
@@ -358,7 +359,7 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
     auto result = session->createCompositeComponentType(componentTypes.data(), static_cast<SlangInt>(componentTypes.size()), composedProgram.writeRef(),
                                                         diagnosticsBlob.writeRef());
 
-    CHECK_ERR(Error::Create(result, diagnosticsBlob, composedProgram.readRef()));
+    CHECK_ERR(SlangError::Create(result, diagnosticsBlob, composedProgram.readRef()));
   }
 
   PrintDebug("Linking program...");
@@ -368,7 +369,7 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
 
     auto result = composedProgram->link(shader->linkedProgram.writeRef(), diagnosticsBlob.writeRef());
 
-    CHECK_ERR(Error::Create(result, diagnosticsBlob, shader->linkedProgram.readRef()));
+    CHECK_ERR(SlangError::Create(result, diagnosticsBlob, shader->linkedProgram.readRef()));
   }
 
   PrintDebug("Getting program layout...");
@@ -524,6 +525,10 @@ auto Shader::Create(const Graphics::GraphicsContext &context, const std::string 
     shader->preprocessorMacros.emplace_back("__COLORSPACE_HDR", "1");
     break;
   }
+
+#ifndef NDEBUG
+  shader->preprocessorMacros.emplace_back("__DEBUG", "1");
+#endif
 
   // Compile Slang to SPIR-V and create shader module
   CHECK_ERR(LoadSlang(context, shader));

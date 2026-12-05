@@ -13,6 +13,7 @@
 #include "slang/slang.h"
 #include <cstdint>
 #include <public/tracy/Tracy.hpp>
+#include <slang/slang-com-ptr.h>
 #include <span>
 #include <string>
 #include <unordered_map>

@@ -2,7 +2,6 @@
 
 #include "Modules/type.hpp"
 #include <cstdint>
-#include <format>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -38,9 +37,6 @@ inline auto GenerateItentifier(Type const *type) -> Identifier {
 }
 
 // Generates a unique name for the given type, using the type name and a unique identifier.
-inline auto UniqueName(const Type *type) -> std::string {
-  Identifier identifier = GenerateItentifier(type);
-  return std::format("{}_{}", type->GetName(), identifier);
-}
+auto UniqueName(const Type *type) -> std::string;
 
 } // namespace Engine

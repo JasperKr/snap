@@ -12,7 +12,6 @@ public enum PrefixVisibility : uint {
 };
 
 uniform RWStructuredBuffer<DrawItem>.Handle DrawItems[9];
-uniform RWStructuredBuffer<PrefixVisibility>.Handle PrefixVisibilities[9];
 uniform RWStructuredBuffer<uint>.Handle DrawItemCount;
 uniform RWStructuredBuffer<uint>.Handle MeshletCount;
 uniform StructuredBuffer<Mesh>.Handle Meshes;
@@ -37,7 +36,7 @@ uint SubgroupAtomicIndex(uint bufferIdx) {
 [shader("compute")]
 [numthreads(64, 1, 1)]
 [WaveSize(64)]
-void computeMain(uint invocation: SV_DispatchThreadID, uint group: SV_GroupThreadID) {
+void computeMain(uint invocation: SV_DispatchThreadID) {
   if (invocation >= MeshCount) {
     return;
   }
@@ -48,7 +47,7 @@ void computeMain(uint invocation: SV_DispatchThreadID, uint group: SV_GroupThrea
 
   int lodIndex = mesh.CalculateLODIndex(viewPos);
 
-  bool visible = true; //lodIndex >= 0;
+  bool visible = lodIndex >= 0;
   uint index = 0;
 
   uint bufferIdx = 0;
@@ -69,23 +68,28 @@ void computeMain(uint invocation: SV_DispatchThreadID, uint group: SV_GroupThrea
     // We have 9 buffers, one for each material variant
     // we need each thread in the wave to do a wave active sum
     // so we make each thread only active when it matches the idx
-    // for (int i = 0; i < 9; i++) {
-    //   if (bufferIdx == i) {
-    //     index = SubgroupAtomicIndex(bufferIdx);
-    //     uint meshletCount = WaveActiveSum(drawrange.y - drawrange.x);
+    for (int i = 0; i < 9; i++) {
+      if (bufferIdx == i) {
+        index = SubgroupAtomicIndex(bufferIdx);
+        uint meshletCount = WaveActiveSum(drawrange.y - drawrange.x);
 
-    //     if (WaveIsFirstLane()) {
-    //       InterlockedAdd(MeshletCount[bufferIdx], meshletCount);
-    //     }
+        if (WaveIsFirstLane()) {
+          InterlockedAdd(MeshletCount[bufferIdx], meshletCount);
+        }
 
-    //     break;
-    //   }
-    // }
-
-    InterlockedAdd(DrawItemCount[bufferIdx], 1, index);
-    InterlockedAdd(MeshletCount[bufferIdx], drawrange.y - drawrange.x);
+        break;
+      }
+    }
 
     DrawItems[bufferIdx][index] = DrawItem(mesh.Vertices, mesh.Meshlets, mesh.MeshletCullData, mesh.MeshletVertices, mesh.MeshletTriangles, mesh.MaterialIndex,
-                                           mesh.TransformIndex, drawrange.x, drawrange.y, 0);
+                                           mesh.TransformIndex, drawrange.x, drawrange.y - drawrange.x, 0);
+#ifdef __DEBUG
+    InterlockedAdd(DebugOutput[0].ModelCount, 1);
+    InterlockedAdd(DebugOutput[0].DrawVariantCounts[bufferIdx], 1);
+#endif
+  } else {
+#ifdef __DEBUG
+    InterlockedAdd(DebugOutput[0].ModelsCulled, 1);
+#endif
   }
 }

@@ -1,7 +1,7 @@
 #include "loop.hpp"
 #include "Editor/gui.hpp"
 #include "Graphics/Buffers/uniform.hpp"
-#include "Graphics/FrameGraph/commands.hpp"
+#include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/deviceInfo.hpp"
 #include "Graphics/graphics.hpp"

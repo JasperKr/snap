@@ -1,7 +1,6 @@
 #include "event.hpp"
 #include "Graphics/graphics.hpp"
 #include "Modules/Peripherals/keyboard.hpp"
-#include "Modules/console.hpp"
 #include "Modules/window.hpp"
 #include "SDL3/SDL_events.h"
 #include <format>

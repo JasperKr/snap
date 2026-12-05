@@ -153,7 +153,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   for (uint32_t i = 0; i < renderer.DrawBuffers.DrawLists.size(); i++) {
     CHECK_ERR(cullRough->Send(context, KeyElement{"DrawItems", i}, {renderer.DrawBuffers.DrawLists.at(i), StorageBuffer::write}));
-    CHECK_ERR(cullRough->Send(context, KeyElement{"PrefixVisibilities", i}, {renderer.DrawBuffers.PrefixVisibilities.at(i), StorageBuffer::readwrite}));
   }
 
   RenderState::PushDebugMarker("Cull meshes");
@@ -165,6 +164,10 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   CHECK_ERR(cullRough->Send(context, "CameraData", {camera.GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "MaterialBuffer", {renderer.GetMaterialsBuffer()->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "ModelTransforms", {renderer.GetModelTransformsBuffer()->GetBuffer(), StorageBuffer::read}));
+#ifndef NDEBUG
+  CHECK_ERR(cullRough->Send(context, "DebugOutput", {renderer.DrawBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
+  CHECK_ERR(prefixSum->Send(context, "DebugOutput", {renderer.DrawBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
+#endif
 
   CHECK_ERR(DispatchWithin(context, {static_cast<uint32_t>(count), 1, 1}));
 
@@ -264,6 +267,13 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
   CHECK_ERR(depthMasked->Send(context, "CameraData", {cameraBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(deferred->Send(context, "CameraData", {cameraBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(forward->Send(context, "CameraData", {cameraBuffer, Graphics::StorageBuffer::read}));
+
+#ifndef NDEBUG
+  CHECK_ERR(depthOpaque->Send(context, "DebugOutput", {renderer.DrawBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
+  CHECK_ERR(depthMasked->Send(context, "DebugOutput", {renderer.DrawBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
+  CHECK_ERR(deferred->Send(context, "DebugOutput", {renderer.DrawBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
+  CHECK_ERR(forward->Send(context, "DebugOutput", {renderer.DrawBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
+#endif
 
   CHECK_ERR(depthOpaque->Send(context, "ModelTransforms", {transforms, StorageBuffer::read}));
   CHECK_ERR(depthMasked->Send(context, "ModelTransforms", {transforms, StorageBuffer::read}));
@@ -419,25 +429,28 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
   // static std::vector<Ref<Graphics::BufferReadback>> readbacks;
 
   // // for (int i = 0; i < 9; i++) {
-  // auto readback = CHECK_RES(renderer.DrawBuffers.DrawLists.at(0)->Readback(context, 0, sizeof(uint32_t) * 16 * 64));
-  // readbacks.emplace_back(readback);
+  // // auto readback = CHECK_RES(renderer.DrawBuffers.DrawLists.at(0)->Readback(context, 0, sizeof(uint32_t) * 16 * 64));
+  // // readbacks.emplace_back(readback);
   // // }
 
-  // struct DrawItem {
-  //   Math::Uvec2 Vertices;
-  //   Math::Uvec2 Meshlets;
-  //   Math::Uvec2 MeshletCullData;
-  //   Math::Uvec2 MeshletVertices;
-  //   Math::Uvec2 MeshletTriangles;
+  // auto readback = CHECK_RES(renderer.DrawBuffers.DrawCommands->Readback(context, 0, sizeof(uint32_t) * 4 * 9 * 2));
+  // readbacks.emplace_back(readback);
 
-  //   uint MaterialIndex;
-  //   uint TransformIndex;
+  // // struct DrawItem {
+  // //   Math::Uvec2 Vertices;
+  // //   Math::Uvec2 Meshlets;
+  // //   Math::Uvec2 MeshletCullData;
+  // //   Math::Uvec2 MeshletVertices;
+  // //   Math::Uvec2 MeshletTriangles;
 
-  //   uint ArrayOffset;
-  //   uint MeshletCount;
-  //   uint PrefixOffset;
-  //   uint padding1;
-  // };
+  // //   uint MaterialIndex;
+  // //   uint TransformIndex;
+
+  // //   uint ArrayOffset;
+  // //   uint MeshletCount;
+  // //   uint PrefixOffset;
+  // //   uint padding1;
+  // // };
 
   // Error errorObj;
 
@@ -449,10 +462,13 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
   //       errorObj = readback->error;
   //     }
 
-  //     for (int i = 0; i < 64; i++) {
-  //       auto &data = reinterpret_cast<DrawItem *>(readback->data->GetData())[i]; // NOLINT
-  //       PrintInfo("Readback [{}]: Array offset: {}, Meshlet count: {}, Prefix offset: {}, Material: {}, Transform: {}", i, data.ArrayOffset, data.MeshletCount,
-  //                 data.PrefixOffset, data.MaterialIndex, data.TransformIndex);
+  //     for (int i = 0; i < 18; i++) {
+  //       // auto &data = reinterpret_cast<DrawItem *>(readback->data->GetData())[i]; // NOLINT
+  //       // PrintInfo("Readback [{}]: Array offset: {}, Meshlet count: {}, Prefix offset: {}, Material: {}, Transform: {}", i, data.ArrayOffset, data.MeshletCount,
+  //       //           data.PrefixOffset, data.MaterialIndex, data.TransformIndex);
+
+  //       auto &data = reinterpret_cast<Math::Uvec4 *>(readback->data->GetData())[i]; // NOLINT
+  //       PrintInfo("Readback: {}", data.ToString());
   //     }
   //   }
 
@@ -879,7 +895,7 @@ auto LuaScene::Update(lua_State *state) -> int {
 auto LuaScene::DrawUiElement(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
 
-  auto drawResult = DrawSceneHierarchy(scene);
+  auto drawResult = DrawEditorGUI(scene);
   if (Error::IsError(drawResult)) {
     return luaL_error(state, "%s", drawResult.ToString().c_str());
   }

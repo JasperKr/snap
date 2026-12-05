@@ -22,7 +22,7 @@ enum class MatchType : uint8_t {
 
 auto DrawEntity(const flecs::entity &entity) -> bool;
 auto DrawEntityHierarchy(const flecs::entity &entity, std::string_view filter) -> void;
-auto DrawSceneHierarchy(const Ref<Engine::Scene> &scene) -> Error;
+auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error;
 auto EntityName(const flecs::entity &entity) -> std::string_view;
 
 struct PickEntityReadback {

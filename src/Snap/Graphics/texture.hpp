@@ -2,7 +2,6 @@
 
 #include "Graphics/sampler.hpp"
 #include "Libraries/vma.hpp"
-#include "Modules/compressedImageData.hpp"
 #include "Modules/error.hpp"
 #include "Modules/image.hpp"
 #include "Modules/imageData.hpp"
@@ -21,6 +20,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+namespace Image {
+struct CompressedImageData;
+}
 
 namespace Graphics {
 
@@ -177,7 +180,7 @@ struct Texture : Object, Identifiable {
   static auto FromMemory(const GraphicsContext &context, const std::vector<Ref<Image::ImageData>> &slices, TextureType type, VkImageUsageFlags usage = 0,
                          TextureMipmapOption mipmaps = {}) -> Result<Ref<Texture>>;
 
-  static auto FromMemory(const GraphicsContext &context, const Image::CompressedImageData &compressedData, VkImageUsageFlags usage = 0,
+  static auto FromMemory(const GraphicsContext &context, const struct Image::CompressedImageData &compressedData, VkImageUsageFlags usage = 0,
                          TextureMipmapOption mipmaps = {}) -> Result<Ref<Texture>>;
 
   static auto GetDefault(const GraphicsContext &context, VkFormat format, Graphics::TextureType textureType) -> Result<Ref<Graphics::Texture>>;

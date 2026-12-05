@@ -1,12 +1,11 @@
 #include "imageData.hpp"
 #include "Graphics/format.hpp"
-#include "Modules/Math/mathTypes.hpp"
 #include "Modules/bytedata.hpp"
 #include "Modules/color.hpp"
 #include "Modules/error.hpp"
 #include "Modules/filesystem.hpp"
+#include "float16_t/float16_t.hpp"
 #include <cassert>
-#include <vector>
 
 #include "Modules/image.hpp"
 #include "stb/stb_image.h"

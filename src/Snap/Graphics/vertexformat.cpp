@@ -1,5 +1,5 @@
 #include "vertexformat.hpp"
-#include "Graphics/FrameGraph/commands.hpp"
+#include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
 
 namespace Graphics {
 

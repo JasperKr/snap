@@ -36,7 +36,7 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
   uint meshIdx = payload.MeshIndices[group];
 
   DrawItem item = DrawItems[meshIdx];
-  Meshlet meshlet = item.Meshlets[meshletIndex];
+  Meshlet meshlet = item.Meshlets[meshletIndex + item.ArrayOffset];
 
   SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
 

@@ -216,6 +216,25 @@ struct Renderer {
     int DirectionalLightCount = 0;
   };
 
+  enum class RenderError : uint32_t { // NOLINT Flags enum
+    None = 0,
+    Invalid_Binary_Search_Not_Found = 1,
+    Invalid_Binary_Search_Iteration_Limit = 2,
+    Invalid_Prefix_Sum = 4,
+  };
+
+  struct RenderDebugInfo {
+    uint32_t MeshletCount;
+    uint32_t ModelCount;
+    uint32_t MeshletsCulled;
+    uint32_t ModelsCulled;
+
+    Math::Uvec3 padding;
+    RenderError ErrorCode;
+
+    std::array<uint32_t, 9> DrawVariantCounts;
+  };
+
   /*
     opaque prepass: NONE, BACK, FRONT
     masked prepass: NONE, BACK, FRONT
@@ -227,6 +246,10 @@ struct Renderer {
     Ref<Graphics::Buffer> DrawIndices;                       // 9 element uint buffer
     Ref<Graphics::Buffer> MeshletCount;                      // 9 element uint buffer
     Ref<Graphics::Buffer> DrawCommands;                      // 9x element command buffer
+#ifndef NDEBUG
+    Ref<Graphics::Buffer> DebugInfo;
+    std::vector<Ref<Graphics::BufferReadback>> debugInfoReadbacks;
+#endif
   };
 
   auto Initialize(Graphics::GraphicsContext &context) -> Error;
@@ -319,6 +342,8 @@ struct Renderer {
 
   VolumeManager VolumeManager;
   Graphics::BLASPool BLASPool;
+
+  RenderDebugInfo DebugInfo;
 
   auto InitializeMaterialBuffer(const Graphics::GraphicsContext &context, size_t initialSize) -> Error;
   auto InitializeLightBuffers(const Graphics::GraphicsContext &context) -> Error;

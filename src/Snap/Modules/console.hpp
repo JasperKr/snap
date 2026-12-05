@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <format>
 #include <iostream>
 #include <mutex>
 #include <string>

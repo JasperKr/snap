@@ -276,6 +276,7 @@ add_library(snap_core OBJECT
     Modules/error.cpp
     Modules/window.cpp
     Modules/reflectBindings.cpp
+    Modules/slangErrorHelper.cpp
     Modules/image.cpp
 
 # Math Modules
@@ -318,6 +319,11 @@ add_library(snap_core OBJECT
     Libraries/vma.cpp
     Libraries/load_stb.cpp
     Libraries/load_volk.cpp
+)
+
+target_precompile_headers(snap_core PRIVATE
+  Modules/error.hpp
+  Modules/console.hpp
 )
 
 target_include_directories(snap_core
