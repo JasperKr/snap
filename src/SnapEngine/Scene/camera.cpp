@@ -21,6 +21,7 @@
 #include "Modules/window.hpp"
 #include "Renderer/rendertargetManager.hpp"
 #include "Renderer/shaderManager.hpp"
+#include "SDL3/SDL_keycode.h"
 #include "Scene/Lights/directionalLight.hpp"
 #include "Scene/cameraMatrices.hpp"
 #include "Scene/displayName.hpp"
@@ -159,7 +160,7 @@ auto Camera::Create(const Graphics::GraphicsContext &context, float verticalFOVD
       .debugName = "Camera Buffer",
   };
 
-  camera.CameraBuffer = CHECK_RES(Graphics::StructuredBuffer::Create(context, CameraBufferFormat, 2, info));
+  camera.CameraBuffer = CHECK_RES(Graphics::StructuredBuffer::Create(context, CameraBufferFormat, 3, info));
 
   camera.ConfigureRendertargets();
   return camera;
@@ -692,7 +693,6 @@ auto Camera::CalculateVariance(const GraphicsContext &context) -> Error {
 
 // NOLINTNEXTLINE
 auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &drawData, Scene &scene) -> Error {
-
   CHECK_RES(Renderer::GlobalRenderTargetManager.ReleaseRendertargets({
       OwnedTextures.DirectLighting,
       OwnedTextures.PreviousDepth,
@@ -759,6 +759,7 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
                                                               }}));
 
   if (settings.DrawPrimitives) {
+    RenderState::SetCullMode(VK_CULL_MODE_NONE);
     Graphics::RenderState::PushDebugMarker("Draw Primitives");
     CHECK_ERR(Renderer::RendererInstance.GetLineDrawer().Render(context, *this));
     CHECK_ERR(Renderer::RendererInstance.GetPrimitiveDrawer().Render(context, *this));
@@ -1008,6 +1009,10 @@ auto Camera::WriteToBuffer(const CameraMatrices &cameraMatrices, const Transform
   assert(sizeof(CameraBufferStruct) == CameraBuffer->GetStride());
 
   CHECK_ERR(CameraBuffer->GetBuffer()->CopyTo(context, *CameraBuffer->GetBuffer(), 0, sizeof(CameraBufferStruct), sizeof(CameraBufferStruct)));
+
+  if (Keyboard::IsDown(SDLK_F)) {
+    CHECK_ERR(CameraBuffer->GetBuffer()->CopyTo(context, *CameraBuffer->GetBuffer(), 0, sizeof(CameraBufferStruct) * 2, sizeof(CameraBufferStruct)));
+  }
 
   uint32_t settings{};
   settings |= 0UL; // Projection type

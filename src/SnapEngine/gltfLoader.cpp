@@ -60,7 +60,8 @@ std::vector<std::variant<Ref<Image::ImageData>, Ref<Image::CompressedImageData>>
 std::vector<Ref<Graphics::Texture>> TextureCache;
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
-constexpr fastgltf::Extensions Extensions = fastgltf::Extensions::KHR_lights_punctual | fastgltf::Extensions::MSFT_texture_dds;
+constexpr fastgltf::Extensions Extensions = fastgltf::Extensions::KHR_lights_punctual | fastgltf::Extensions::MSFT_texture_dds |
+                                            fastgltf::Extensions::EXT_mesh_gpu_instancing | fastgltf::Extensions::EXT_meshopt_compression;
 
 inline auto GetUniqueName(const std::string &baseName) -> std::string {
   auto countIter = NameDuplicateCount.find(baseName);
@@ -216,7 +217,8 @@ inline auto LoadDataSource(const fastgltf::Asset &asset, const std::string_view 
     return dataSpan;
   }
 
-  return Error::Unexpected("Unsupported data source.");
+  // return Error::Unexpectedf("Unsupported data source: {}", dataSource.index());
+  return std::span<uint8_t>();
 }
 
 inline auto LoadTexture(const Graphics::GraphicsContext &context, const fastgltf::Asset &asset, const std::string_view &basePath,
@@ -236,7 +238,7 @@ inline auto LoadTexture(const Graphics::GraphicsContext &context, const fastgltf
 
   const auto &gltfimage = asset.images[texture.imageIndex.value()];
 
-  auto span = CHECK_RES(LoadDataSource(asset, basePath, gltfimage.data));
+  // auto span = CHECK_RES(LoadDataSource(asset, basePath, gltfimage.data));
   Ref<Graphics::Texture> textureRef;
 
   const auto &image = ImageCache[texture.imageIndex.value()];
@@ -1196,6 +1198,7 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
   });
 
   auto &localBounds = info.Parent.get_mut<Engine::LocalBounds>();
+  localBounds.BoxBounds.Reset();
 
   for (const auto &vertex : info.Vertices) {
     localBounds.BoxBounds.Grow({vertex.position[0], vertex.position[1], vertex.position[2]});
@@ -1374,7 +1377,7 @@ auto LoadGltfModel(Graphics::GraphicsContext &context, const std::string &path, 
   auto asset = Parser.loadGltf(data.get(), Path::Directory(path), fastgltf::Options::DecomposeNodeMatrices | fastgltf::Options::DontRequireValidAssetMember);
   if (auto error = asset.error(); error != fastgltf::Error::None) {
     // Some error occurred while reading the buffer, parsing the JSON, or validating the data.
-    return Error::Create(fastgltf::getErrorName(error));
+    return Error::Createf("FastGLTF Error: {}", fastgltf::getErrorName(error));
   }
 
   /// Validate the loaded asset.

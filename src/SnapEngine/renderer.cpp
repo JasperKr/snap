@@ -331,11 +331,11 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
         .debugName = "Prefix visibilities",
     };
 
-    DrawBuffers.PrefixVisiblities.at(i) = CHECK_RES(Graphics::Buffer::Create(context, VisibilitiesInfo));
+    DrawBuffers.PrefixVisibilities.at(i) = CHECK_RES(Graphics::Buffer::Create(context, VisibilitiesInfo));
   }
 
   Graphics::BufferCreationInfo drawCommandInfo = {
-      .size = sizeof(uint32_t) * 4 * 9,
+      .size = (sizeof(uint32_t) * 4) * 9 * 2, // uint32_t * 4: structure size, * 9: draw variants, * 2: draws & prefix sums
       .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,

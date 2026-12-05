@@ -11,6 +11,7 @@
 #include "Modules/Math/quaternion.hpp"
 #include "Modules/Math/ray.hpp"
 #include "Modules/Math/vector.hpp"
+#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/timer.hpp"
@@ -30,6 +31,7 @@
 #include "Scene/Geometry/bounds.hpp"
 #include "Scene/Geometry/geometry.hpp"
 #include "Scene/Geometry/rigidbody.hpp"
+#include "Scene/camera.hpp"
 #include "Scene/cameraMatrices.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
@@ -44,6 +46,7 @@
 #include <imgui.h>
 #include <lua.h>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -473,6 +476,41 @@ inline auto DrawTree(flecs::entity parent) -> void {
   parent.children([&](flecs::entity child) -> void { DrawTree(child); });
 }
 
+auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera, const CameraMatrices &matrices) -> std::optional<Math::Vec4> {
+  if (pos.z < camera.GetNearPlane() - radius) {
+    return std::nullopt;
+  }
+
+  if (pos.z < radius + camera.GetNearPlane()) {
+    return Math::Vec4(0.0, 0.0, 1.0, 1.0);
+  }
+
+  auto cmr = pos * radius;
+  float czr2 = (pos.z * pos.z) - (radius * radius);
+
+  float _vx = std::sqrt((pos.x * pos.x) + czr2);
+  float minx = (_vx * pos.x - cmr.z) / (_vx * pos.z + cmr.x);
+  float maxx = (_vx * pos.x + cmr.z) / (_vx * pos.z - cmr.x);
+
+  float _vy = std::sqrt((pos.y * pos.y) + czr2);
+  float miny = (_vy * pos.y - cmr.z) / (_vy * pos.z + cmr.y);
+  float maxy = (_vy * pos.y + cmr.z) / (_vy * pos.z - cmr.y);
+
+  float p00 = matrices.ProjectionMatrix.At(0, 0);
+  float p11 = matrices.ProjectionMatrix.At(1, 1);
+
+  auto aabb = Math::Vec4(minx * p00, miny * p11, maxx * p00, maxy * p11);
+
+  auto temp = aabb;
+
+  aabb.x = (temp.x * 0.5F) + 0.5F;
+  aabb.y = (temp.w * 0.5F) + 0.5F;
+  aabb.z = (temp.z * 0.5F) + 0.5F;
+  aabb.w = (temp.y * 0.5F) + 0.5F;
+
+  return aabb;
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 auto DrawSceneHierarchy(const Ref<Engine::Scene> &scene) -> Error {
   if (ImGui::GetTextLineHeightWithSpacing() == 0) {
@@ -494,6 +532,36 @@ auto DrawSceneHierarchy(const Ref<Engine::Scene> &scene) -> Error {
 
     LastSelectedEntities = Editor::SelectedEntities;
   }
+
+  // if (!Editor::SelectedEntities.empty() && Editor::SelectedEntities.front().has<LocalBounds>()) {
+  //   auto localBounds = Editor::SelectedEntities.front().get<LocalBounds>();
+  //   auto cameraEntity = scene->world.query<Camera>().first();
+  //   const auto &camera = cameraEntity.get<Camera>();
+  //   const auto &matrices = cameraEntity.get<CameraMatrices>();
+
+  //   auto pos = matrices.ViewMatrix * Math::Vec4(localBounds.SphereBounds.Center, 1.0F);
+
+  //   auto bounds = ScreenSpaceBounds(Math::Vec3(pos), localBounds.SphereBounds.GetRadius(), camera, matrices);
+  //   auto &drawer = Renderer::RendererInstance.LineDrawer;
+
+  //   if (bounds.has_value()) {
+  //     PrintInfo("Bounds: {}", bounds->ToString());
+
+  //     auto topLeft = matrices.InverseProject(Math::Vec3(bounds->x, bounds->y, 0.9F));
+  //     auto bottomLeft = matrices.InverseProject(Math::Vec3(bounds->x, bounds->w, 0.9F));
+  //     auto topRight = matrices.InverseProject(Math::Vec3(bounds->z, bounds->y, 0.9F));
+  //     auto bottomRight = matrices.InverseProject(Math::Vec3(bounds->z, bounds->w, 0.9F));
+
+  //     PrintInfo("TL: {}", topLeft.ToString());
+
+  //     drawer.OverlayLine(topLeft, bottomLeft, Math::PackedColor(1.0F, 0, 0, 1), 5);
+  //     drawer.OverlayLine(topLeft, topRight, Math::PackedColor(1.0F, 0, 0, 1), 5);
+  //     drawer.OverlayLine(bottomRight, bottomLeft, Math::PackedColor(1.0F, 0, 0, 1), 5);
+  //     drawer.OverlayLine(bottomRight, topRight, Math::PackedColor(1.0F, 0, 0, 1), 5);
+  //   }
+
+  //   drawer.OverlayWireframeBox(localBounds.BoxBounds.Min, localBounds.BoxBounds.Max, Math::PackedColor(1.0F, 0, 0, 1), 5);
+  // }
 
   if (pickReadbackResult != std::nullopt) {
     auto pickResult = pickReadbackResult.value();
@@ -547,7 +615,6 @@ auto DrawSceneHierarchy(const Ref<Engine::Scene> &scene) -> Error {
 
   if (ImGui::BeginChild("Entity Hierarchy", ImVec2(0, availableHeight * hierarchyHeightRatio), // NOLINT
                         ImGuiChildFlags_Borders)) {
-
     scene->world.entity(0).children([&](flecs::entity entity) -> void {
       DrawEntityHierarchy(entity, std::string_view(buf), SelectedEntityTree); // NOLINT
     });

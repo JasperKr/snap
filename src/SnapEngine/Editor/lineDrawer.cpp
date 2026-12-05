@@ -3,12 +3,14 @@
 #include "Graphics/mesh.hpp"
 #include "Graphics/renderState.hpp"
 #include "Graphics/uniformWriter.hpp"
+#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Scene/camera.hpp"
 #include <vulkan/vulkan_core.h>
 
 namespace Engine::Renderer {
 
+// TODO: 2D lines
 void LineDrawer::DrawLine(const Math::Vec3 &start, const Math::Vec3 &end, const Math::PackedColor &color, float thickness) {
   Lines.emplace_back(LineVertex{.Start = start, .End = end, .Color = color, .Thickness = thickness});
 }
@@ -91,6 +93,8 @@ auto LineDrawer::Render(const Graphics::GraphicsContext &context, Camera &camera
   if (Lines.empty() && OverlayLines.empty()) {
     return {};
   }
+
+  PrintInfo("#OverlayLines {}", OverlayLines.size());
 
   Graphics::RenderState::SetShader(Shader);
   Graphics::RenderState::SetDepthMode(true, false, VK_COMPARE_OP_GREATER);

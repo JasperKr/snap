@@ -6,6 +6,7 @@ import camera;
 import Geometry.transform;
 import material;
 
+#define CameraIndex 2
 static const uint MaxLods = 8;
 
 public struct Vertex {
@@ -51,9 +52,14 @@ public struct Mesh {
   public float LodAreaRange[MaxLods];
 
   public bool ScreenSpaceBounds(float3 pos, out float4 aabb) {
-    if (pos.z < Bounds.w + CameraData[0].Near) {
+    if (pos.z < CameraData[CameraIndex].Near - Bounds.w) {
       aabb = float4(0.5);
       return false;
+    }
+
+    if (pos.z < Bounds.w + CameraData[CameraIndex].Near) {
+      aabb = float4(0.0, 0.0, 1.0, 1.0);
+      return true;
     }
 
     float3 cr = pos.xyz * Bounds.w;
@@ -67,10 +73,12 @@ public struct Mesh {
     float miny = (vy * pos.y - cr.z) / (vy * pos.z + cr.y);
     float maxy = (vy * pos.y + cr.z) / (vy * pos.z - cr.y);
 
-    aabb = float4(minx * CameraData[0].ProjectionMatrix._m00, miny * CameraData[0].ProjectionMatrix._m11, maxx * CameraData[0].ProjectionMatrix._m00,
-                  maxy * CameraData[0].ProjectionMatrix._m11);
+    float p00 = CameraData[CameraIndex].ProjectionMatrix._m00;
+    float p11 = CameraData[CameraIndex].ProjectionMatrix._m11;
+
+    aabb = float4(minx * p00, miny * p11, maxx * p00, maxy * p11);
     // clip space -> uv space
-    aabb = aabb.xwzy * float4(0.5f, -0.5f, 0.5f, -0.5f) + float4(0.5f);
+    aabb = aabb.xwzy * float4(0.5f) + float4(0.5f);
 
     return true;
   }
@@ -78,25 +86,31 @@ public struct Mesh {
   public float CalculateScreenSpaceArea(float3 pos) {
     float4 bounds;
     bool visible = ScreenSpaceBounds(pos, bounds);
-    float2 size = bounds.zw - bounds.xy;
-    return visible ? saturate(size.x * size.y) : 0.0;
+
+    if (any(bounds.xy < 0.0f) || any(bounds.zw > 1.0f)) {
+      return 1.0f;
+    }
+
+    float2 size = abs(bounds.zw - bounds.xy);
+    return visible ? saturate(size.y) : 0.0f;
   }
 
   public int CalculateLODIndex(float3 pos) {
     float area = CalculateScreenSpaceArea(pos);
-    if (area == 0.0) {
+    if (area <= 0.0) {
       return -1;
     }
 
-    float previous = 1.0;
+    if (true)
+      return 0;
 
     for (int i = 0; i < MaxLods; i++) {
       float current = LodAreaRange[i];
-      if (area <= previous && area >= current) {
+      if (area >= current) {
         return i;
       }
 
-      if (current < 0.0) {
+      if (current <= 0.0) {
         return -1;
       }
     }
@@ -145,3 +159,39 @@ public struct CullData {
 
   public half4 GetCone() { return unpackSnorm4x8ToHalf(ConeData); }
 };
+
+public bool IsVisible(CullData cullData, uint transformIndex, CullMode cullmode) {
+  float4x4 worldMatrix = GetModelMatrix(transformIndex);
+  float4 center = mul(float4(cullData.BoundingSpherePosition, 1), worldMatrix);
+  float4 coneCenter = mul(float4(cullData.ConePosition, 1), worldMatrix);
+
+  float scale = length(float3(worldMatrix._m00, worldMatrix._m11, worldMatrix._m22));
+
+  for (int i = 0; i < 6; ++i) {
+    if (dot(center, CameraData[CameraIndex].Frustum[i]) < -cullData.BoundingSphereRadius * scale) {
+      return false;
+    }
+  }
+
+  if (cullmode == CullMode.None) {
+    return true;
+  }
+
+  float4 normalCone = cullData.GetCone();
+  if (normalCone.w == 1.0) {
+    return true;
+  }
+
+  float3 axis = normalize(mul(float4(normalCone.xyz, 0), worldMatrix)).xyz;
+  float3 view = normalize(coneCenter.xyz - CameraData[CameraIndex].Position);
+
+  if (cullmode == CullMode.Back) {
+    axis *= -1.0f;
+  }
+
+  if (dot(view, axis) >= normalCone.w) {
+    return false;
+  }
+
+  return true;
+}

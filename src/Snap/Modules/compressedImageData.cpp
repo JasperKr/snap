@@ -85,7 +85,7 @@ auto CompressedImageData::Create(const std::span<uint8_t> &data) -> Result<Ref<C
   auto formatResult = DXgiDDSFormatToVkFormat(header10.dxgiFormat);
 
   if (formatResult == VK_FORMAT_UNDEFINED) {
-    return Error::Unexpected("Unsupported DDS format (unsupported DXGI format).");
+    return Error::Unexpectedf("Unsupported DDS format (unsupported DXGI format: {}).", header10.dxgiFormat);
   }
 
   format = formatResult;

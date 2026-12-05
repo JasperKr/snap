@@ -222,11 +222,11 @@ struct Renderer {
     transparency  : NONE, BACK, FRONT
   */
   struct DrawBuffers {
-    std::array<Ref<Graphics::Buffer>, 9> DrawLists;         // 9x draw lists
-    std::array<Ref<Graphics::Buffer>, 9> PrefixVisiblities; // 9x visibilities
-    Ref<Graphics::Buffer> DrawIndices;                      // 9 element uint buffer
-    Ref<Graphics::Buffer> MeshletCount;                     // 9 element uint buffer
-    Ref<Graphics::Buffer> DrawCommands;                     // 9x element command buffer
+    std::array<Ref<Graphics::Buffer>, 9> DrawLists;          // 9x draw lists
+    std::array<Ref<Graphics::Buffer>, 9> PrefixVisibilities; // 9x visibilities
+    Ref<Graphics::Buffer> DrawIndices;                       // 9 element uint buffer
+    Ref<Graphics::Buffer> MeshletCount;                      // 9 element uint buffer
+    Ref<Graphics::Buffer> DrawCommands;                      // 9x element command buffer
   };
 
   auto Initialize(Graphics::GraphicsContext &context) -> Error;

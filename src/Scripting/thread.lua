@@ -98,7 +98,6 @@ local function draw(delta)
   end
   Imgui.End()
 
-
   local startTime = snap.timer.getTime()
 
   if snapshot then

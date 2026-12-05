@@ -53,6 +53,7 @@ const std::unordered_map<ShaderKey, ShaderConfiguration> ShaderConfigurations = 
     {ShaderKey::Variance, {.path = "Scripting/Graphics/Shaders/Lighting/variance.slang"}},
     {ShaderKey::CullRough, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/cullRough.slang"}},
     {ShaderKey::Indirect, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/indirect.slang"}},
+    {ShaderKey::PrefixSum, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/prefixSum.slang"}},
 
     {ShaderKey::TAA, {.path = "Scripting/Graphics/Shaders/PostProcessing/taa.slang"}},
 };

@@ -15,13 +15,13 @@ import random;
 struct MeshStageOutput {
   float4 sv_position : SV_Position;
   float3 normal : NORMAL;
+  uint meshIndex : MESHIDX;
   float4 tangent : TANGENT;
   float2 tex_coord : TEXCOORDS;
   float4 color : COLOR;
   float4 currentClip : CURRENT_CLIP;
   float4 previousClip : PREV_CLIP;
-  uint meshIndex : MESHIDX;
-  uint meshletIndex : MESHLETIDX;
+  // uint meshletIndex : MESHLETIDX;
 };
 
 [shader("mesh")]
@@ -59,13 +59,12 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     outVtx.tex_coord = vertex.TexCoords;
     outVtx.normal = normalize(mul(NormalMatrix, vertex.GetNormal()).xyz);
 
-    float4 tangent = vertex.GetTangent();
-    outVtx.tangent.xyz = normalize(mul(NormalMatrix, tangent.xyz));
-    outVtx.tangent.w = tangent.w;
+    outVtx.tangent = vertex.GetTangent();
+    outVtx.tangent.xyz = normalize(mul(NormalMatrix, outVtx.tangent.xyz));
 
     outVtx.color = vertex.GetColor();
     outVtx.meshIndex = meshIdx;
-    outVtx.meshletIndex = meshletIndex;
+    // outVtx.meshletIndex = meshletIndex;
 
     vertices[instance] = outVtx;
   }
@@ -98,10 +97,10 @@ FragmentOutput fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontF
 
   float3 albedo = texColor.rgb * matData.albedoFactor.rgb;
 
-  uint colorRngState = input.meshletIndex;
-  albedo.r = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
-  albedo.g = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
-  albedo.b = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
+  // uint colorRngState = input.meshletIndex;
+  // albedo.r = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
+  // albedo.g = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
+  // albedo.b = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
 
   float2 metallicRoughness = matData.MetallicRoughnessOrDefault(input.tex_coord);
 

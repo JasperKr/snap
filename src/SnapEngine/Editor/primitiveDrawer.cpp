@@ -71,7 +71,6 @@ auto PrimitiveDrawer::GenerateMesh(const Graphics::GraphicsContext &context, std
 }
 
 auto PrimitiveDrawer::Render(const Graphics::GraphicsContext &context, Camera &camera) -> Error {
-
   if (Primitives.empty() && Overlaid.empty()) {
     return {};
   }

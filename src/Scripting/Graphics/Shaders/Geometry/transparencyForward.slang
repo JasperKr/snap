@@ -16,18 +16,18 @@ uniform uint FrameRandomState;
 struct MeshStageOutput {
   float4 sv_position : SV_Position;
   float3 worldPos : WORLDPOSITION;
+  uint meshIndex : MESHIDX;
   float3 normal : NORMAL;
   float4 tangent : TANGENT;
   float2 tex_coord : TEXCOORDS;
   float4 color : COLOR;
-  uint meshIndex : MESHIDX;
 };
 
 [shader("mesh")]
 [numthreads(128, 1, 1)]
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
-              out indices uint3 triangles[126], out primitives uint primdata[126]) {
+              out indices uint3 triangles[126]) {
   if (group >= payload.MeshletCount) {
     return;
   }
