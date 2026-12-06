@@ -6,7 +6,6 @@ import camera;
 import Geometry.transform;
 import material;
 
-#define CameraIndex 2
 static const uint MaxLods = 8;
 
 public struct Vertex {
@@ -52,12 +51,12 @@ public struct Mesh {
   public float LodAreaRange[MaxLods];
 
   public bool ScreenSpaceBounds(float3 pos, out float4 aabb) {
-    if (pos.z < CameraData[CameraIndex].Near - Bounds.w) {
+    if (pos.z < CameraData[0].Near - Bounds.w) {
       aabb = float4(0.5);
       return false;
     }
 
-    if (pos.z < Bounds.w + CameraData[CameraIndex].Near) {
+    if (pos.z < Bounds.w + CameraData[0].Near) {
       aabb = float4(0.0, 0.0, 1.0, 1.0);
       return true;
     }
@@ -73,8 +72,8 @@ public struct Mesh {
     float miny = (vy * pos.y - cr.z) / (vy * pos.z + cr.y);
     float maxy = (vy * pos.y + cr.z) / (vy * pos.z - cr.y);
 
-    float p00 = CameraData[CameraIndex].ProjectionMatrix._m00;
-    float p11 = CameraData[CameraIndex].ProjectionMatrix._m11;
+    float p00 = CameraData[0].ProjectionMatrix._m00;
+    float p11 = CameraData[0].ProjectionMatrix._m11;
 
     aabb = float4(minx * p00, miny * p11, maxx * p00, maxy * p11);
     // clip space -> uv space
@@ -168,7 +167,7 @@ public bool IsVisible(CullData cullData, uint transformIndex, CullMode cullmode)
   float scale = length(float3(worldMatrix._m00, worldMatrix._m11, worldMatrix._m22));
 
   for (int i = 0; i < 6; ++i) {
-    if (dot(center, CameraData[CameraIndex].Frustum[i]) < -cullData.BoundingSphereRadius * scale) {
+    if (dot(center, CameraData[0].Frustum[i]) < -cullData.BoundingSphereRadius * scale) {
       return false;
     }
   }
@@ -183,7 +182,7 @@ public bool IsVisible(CullData cullData, uint transformIndex, CullMode cullmode)
   }
 
   float3 axis = normalize(mul(float4(normalCone.xyz, 0), worldMatrix)).xyz;
-  float3 view = normalize(coneCenter.xyz - CameraData[CameraIndex].Position);
+  float3 view = normalize(coneCenter.xyz - CameraData[0].Position);
 
   if (cullmode == CullMode.Back) {
     axis *= -1.0f;

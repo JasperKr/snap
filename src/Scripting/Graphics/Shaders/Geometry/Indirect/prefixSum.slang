@@ -11,7 +11,6 @@ public enum PrefixVisibility : uint {
 };
 
 uniform RWStructuredBuffer<DrawItem>.Handle DrawItems;
-uniform RWStructuredBuffer<PrefixVisibility>.Handle PrefixVisibilities;
 uniform RWStructuredBuffer<uint>.Handle DrawItemCount;
 uniform uint MaterialVariant;
 
@@ -26,9 +25,6 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   uint previousIndex = invocation - 1;
 
   while (invocation != 0) {
-    DeviceMemoryBarrier();
-
-    var visibility = PrefixVisibilities[previousIndex];
     DrawItem item = DrawItems[previousIndex];
 
 #ifdef __DEBUG
@@ -53,5 +49,4 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   }
 
   DrawItems[invocation].PrefixOffset = prefixOffset;
-  // PrefixVisibilities[invocation] = PrefixVisibility.Full;
 }

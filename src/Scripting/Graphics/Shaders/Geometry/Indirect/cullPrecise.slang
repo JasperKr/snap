@@ -94,9 +94,9 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
 
 #ifdef __DEBUG
       if (visible) {
-        meshletsVisible = drawItem.MeshletCount;
+        meshletsVisible = 1;
       } else {
-        meshletsCulled = drawItem.MeshletCount;
+        meshletsCulled = 1;
       }
 #endif
     }

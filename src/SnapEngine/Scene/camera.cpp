@@ -160,7 +160,7 @@ auto Camera::Create(const Graphics::GraphicsContext &context, float verticalFOVD
       .debugName = "Camera Buffer",
   };
 
-  camera.CameraBuffer = CHECK_RES(Graphics::StructuredBuffer::Create(context, CameraBufferFormat, 3, info));
+  camera.CameraBuffer = CHECK_RES(Graphics::StructuredBuffer::Create(context, CameraBufferFormat, 2, info));
 
   camera.ConfigureRendertargets();
   return camera;
@@ -1009,10 +1009,6 @@ auto Camera::WriteToBuffer(const CameraMatrices &cameraMatrices, const Transform
   assert(sizeof(CameraBufferStruct) == CameraBuffer->GetStride());
 
   CHECK_ERR(CameraBuffer->GetBuffer()->CopyTo(context, *CameraBuffer->GetBuffer(), 0, sizeof(CameraBufferStruct), sizeof(CameraBufferStruct)));
-
-  if (Keyboard::IsDown(SDLK_F)) {
-    CHECK_ERR(CameraBuffer->GetBuffer()->CopyTo(context, *CameraBuffer->GetBuffer(), 0, sizeof(CameraBufferStruct) * 2, sizeof(CameraBufferStruct)));
-  }
 
   uint32_t settings{};
   settings |= 0UL; // Projection type

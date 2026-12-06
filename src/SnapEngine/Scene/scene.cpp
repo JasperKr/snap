@@ -99,12 +99,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   CHECK_ERR(renderer.DrawBuffers.DrawIndices->Clear(context, 0, 0, 9 * sizeof(uint32_t)));
   CHECK_ERR(renderer.DrawBuffers.MeshletCount->Clear(context, 0, 0, 9 * sizeof(uint32_t)));
 
-  if (count > 0) {
-    for (const auto &buffer : renderer.DrawBuffers.PrefixVisibilities) {
-      CHECK_ERR(buffer->Clear(context, 0, 0, count * sizeof(uint32_t)));
-    }
-  }
-
   RenderState::PopDebugMarker();
 
   for (const auto &system : preRender) {
@@ -188,7 +182,7 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   for (uint32_t i = 0; i < 9; i++) {
     CHECK_ERR(prefixSum->Send(context, "DrawItems", {renderer.DrawBuffers.DrawLists.at(i), StorageBuffer::write}));
-    CHECK_ERR(prefixSum->Send(context, "PrefixVisibilities", {renderer.DrawBuffers.PrefixVisibilities.at(i), StorageBuffer::readwrite}));
+    CHECK_ERR(UniformWriter::Send(prefixSum, "MaterialVariant", i));
     CHECK_ERR(DispatchIndirect(context, renderer.DrawBuffers.DrawCommands, (i + 9) * 16));
   }
 

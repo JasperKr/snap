@@ -330,7 +330,7 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   BLASPool = {};
   CHECK_ERR(VolumeManager.Initialize(context));
 
-  for (int i = 0; i < DrawBuffers.DrawLists.size(); i++) {
+  for (auto &DrawList : DrawBuffers.DrawLists) {
     Graphics::BufferCreationInfo drawListsInfo = {
         .size = MaxDrawsPerPass * sizeof(uint32_t) * 16,
         .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
@@ -340,18 +340,7 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
         .debugName = "Draw lists",
     };
 
-    DrawBuffers.DrawLists.at(i) = CHECK_RES(Graphics::Buffer::Create(context, drawListsInfo));
-
-    Graphics::BufferCreationInfo VisibilitiesInfo = {
-        .size = MaxDrawsPerPass * sizeof(uint32_t),
-        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        .stagingBuffer = false,
-        .persistentMapping = false,
-        .debugName = "Prefix visibilities",
-    };
-
-    DrawBuffers.PrefixVisibilities.at(i) = CHECK_RES(Graphics::Buffer::Create(context, VisibilitiesInfo));
+    DrawList = CHECK_RES(Graphics::Buffer::Create(context, drawListsInfo));
   }
 
   Graphics::BufferCreationInfo drawCommandInfo = {

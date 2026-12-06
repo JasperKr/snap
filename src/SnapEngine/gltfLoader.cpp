@@ -286,7 +286,7 @@ inline auto LoadMaterial(const Graphics::GraphicsContext &context, const fastglt
     material->alphaMode = Engine::Renderer::AlphaMode::Opaque;
     break;
   case fastgltf::AlphaMode::Mask:
-    material->alphaMode = Engine::Renderer::AlphaMode::Opaque;
+    material->alphaMode = Engine::Renderer::AlphaMode::Mask;
     break;
   case fastgltf::AlphaMode::Blend:
     material->alphaMode = Engine::Renderer::AlphaMode::Blend;
