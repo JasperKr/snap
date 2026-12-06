@@ -10,6 +10,7 @@
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/shader.hpp"
 #include "Graphics/texture.hpp"
+#include "Modules/Helpers/units.hpp"
 #include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/error.hpp"
@@ -23,6 +24,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <meshoptimizer/src/meshoptimizer.h>
 #include <vector>
 #include <vulkan/vulkan_core.h>
 namespace Engine::Renderer {
@@ -191,6 +194,34 @@ struct GPUMesh {
   std::array<float, 8> LODRanges{};
 };
 
+struct VertexData {
+  float position[3]; // NOLINT
+  uint32_t normal;
+
+  float texcoord[2]; // NOLINT
+  uint32_t tangent;
+  uint32_t color;
+};
+
+struct MeshletCullData {
+  explicit MeshletCullData(meshopt_Bounds bounds)
+      : BoundingSpherePosition(bounds.center[0], bounds.center[1], bounds.center[2]), BoundingSphereRadius(bounds.radius),
+        ConePosition(bounds.cone_apex[0], bounds.cone_apex[1], bounds.cone_apex[2]) {
+    uint32_t axis_x = static_cast<uint8_t>(bounds.cone_axis_s8[0]);
+    uint32_t axis_y = static_cast<uint8_t>(bounds.cone_axis_s8[1]);
+    uint32_t axis_z = static_cast<uint8_t>(bounds.cone_axis_s8[2]);
+    uint32_t theta = static_cast<uint8_t>(bounds.cone_cutoff_s8);
+
+    ConeData = axis_x | axis_y << 8U | axis_z << 16U | theta << 24U;
+  }
+
+  Math::Vec3 BoundingSpherePosition;
+  float BoundingSphereRadius{};
+
+  Math::Vec3 ConePosition;
+  uint ConeData{};
+};
+
 const Graphics::BufferFormat LightProbeBufferFormat{LightProbeBufferComponents};
 
 struct Renderer {
@@ -252,12 +283,22 @@ struct Renderer {
 #endif
   };
 
-  auto Initialize(Graphics::GraphicsContext &context) -> Error;
+  struct MeshDataAllocation {
+    Graphics::PoolAllocator Allocator = Graphics::PoolAllocator(Units::Memory::MiBToBytes(32), Units::Memory::KiBToBytes(16), 1);
+    Ref<Graphics::Buffer> MeshData;
+  };
 
+  std::vector<MeshDataAllocation> MeshDataAllocations;
+
+  auto AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices, const std::vector<meshopt_Meshlet> &meshlets,
+                    const std::vector<MeshletCullData> &meshletCullData, const std::vector<uint32_t> &meshletVertices, const std::vector<uint32_t> &triangles,
+                    Math::Vec4 Bounds, uint32_t materialIndex, uint32_t transformIndex, std::array<Math::Uvec2, 8> lodMeshletRanges,
+                    std::array<float, 8> lodRanges) -> Result<GPUMesh>;
+
+  auto Initialize(Graphics::GraphicsContext &context) -> Error;
   void Deinitialize();
 
   auto GetNewMaterialIndex() -> Result<size_t>;
-
   auto BindLightBuffers(const Graphics::GraphicsContext &context, const Ref<Graphics::Shader> &shader) const -> Error;
 
   auto GetDefaultMaterial() const -> const Material & { return DefaultMaterial; }

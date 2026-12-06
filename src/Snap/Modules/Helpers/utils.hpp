@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -64,8 +65,15 @@ template <typename T> auto UnorderedErase(std::vector<T> &vect, std::size_t inde
 
 auto InterleaveSpans(std::vector<std::pair<std::span<const uint8_t>, size_t>> &spans) -> std::vector<uint8_t>;
 
-auto AlignUp(size_t value, size_t alignment) -> size_t;
-auto AlignDown(size_t value, size_t alignment) -> size_t;
+auto constexpr AlignUp(size_t value, size_t alignment) -> size_t {
+  assert(alignment != 0 && (alignment & (alignment - 1)) == 0 && "Alignment must be a non-zero power of two.");
+  return (value + alignment - 1) & ~(alignment - 1);
+}
+
+auto constexpr AlignDown(size_t value, size_t alignment) -> size_t {
+  assert(alignment != 0 && (alignment & (alignment - 1)) == 0 && "Alignment must be a non-zero power of two.");
+  return value & ~(alignment - 1);
+}
 
 auto Subspan(std::span<const uint8_t> span, size_t offset, size_t size) -> std::span<const uint8_t>;
 auto Subspan(std::vector<uint8_t> &vec, size_t offset, size_t size) -> std::span<uint8_t>;

@@ -1,5 +1,5 @@
 #pragma once
-#include "Modules/console.hpp"
+#include <cassert>
 #include <cstddef>
 
 #include <string>
@@ -127,8 +127,8 @@ constexpr auto GetSize(VkFormat format) -> uint32_t {
     return iter->second;
   }
 
-  auto formatStr = ToString(format, 1);
-  PrintWarning("Unknown format {} for size retrieval.", formatStr);
+  assert(false);
+
   return 0;
 }
 constexpr auto IsCompressedFormat(VkFormat format) -> bool {

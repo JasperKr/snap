@@ -32,7 +32,7 @@ uint SearchInvocation(uint target, out bool success) {
     if (mid < high)
       nextItem = DrawItems[mid + 1].PrefixOffset;
 
-#ifndef NDEBUG
+#ifdef __DEBUG
     if (currentItem >= nextItem) {
       InterlockedOr(DebugOutput[0].ErrorCode, (uint)RenderError::Invalid_Prefix_Sum);
     }
@@ -51,7 +51,7 @@ uint SearchInvocation(uint target, out bool success) {
     }
   }
 
-#ifndef NDEBUG
+#ifdef __DEBUG
   if (iter >= MaxIterations) {
     InterlockedOr(DebugOutput[0].ErrorCode, (uint)RenderError::Invalid_Binary_Search_Iteration_Limit);
   } else {
@@ -76,7 +76,7 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
   uint invocation = SearchInvocation(invocationID, success);
   uint localMeshletIndex = 0;
 
-#ifndef NDEBUG
+#ifdef __DEBUG
   uint meshletsVisible = 0;
   uint meshletsCulled = 0;
 #endif
@@ -92,7 +92,7 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
 
       visible = IsVisible(data, drawItem.TransformIndex, material.cullMode);
 
-#ifndef NDEBUG
+#ifdef __DEBUG
       if (visible) {
         meshletsVisible = drawItem.MeshletCount;
       } else {
@@ -110,14 +110,13 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
     output.MeshletOffset[offset] = uint16_t(localMeshletIndex);
   }
 
-#ifndef NDEBUG
+#ifdef __DEBUG
   uint totalVisible = WaveActiveSum(meshletsVisible);
   uint totalCulled = WaveActiveSum(meshletsCulled);
 #endif
 
   if (WaveIsFirstLane()) {
 #ifdef __DEBUG
-
     InterlockedAdd(DebugOutput[0].MeshletCount, totalVisible);
     InterlockedAdd(DebugOutput[0].MeshletsCulled, totalCulled);
 #endif

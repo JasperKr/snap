@@ -23,9 +23,9 @@
 #include "bufferUploadManager.hpp"
 #include "defer.hpp"
 #include "material.hpp"
+#include "meshoptimizer.h"
 #include <cassert>
 #include <cstdint>
-#include <mutex>
 #include <vulkan/vulkan_core.h>
 
 namespace Engine::Renderer {
@@ -403,4 +403,93 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   initialized = true;
   return {};
 }
+auto Renderer::AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices, const std::vector<meshopt_Meshlet> &meshlets,
+                            const std::vector<MeshletCullData> &meshletCullData, const std::vector<uint32_t> &meshletVertices,
+                            const std::vector<uint32_t> &triangles, Math::Vec4 Bounds, uint32_t materialIndex, uint32_t transformIndex,
+                            std::array<Math::Uvec2, 8> lodMeshletRanges, std::array<float, 8> lodRanges) -> Result<GPUMesh> {
+  uint32_t spaceRequired = Utils::AlignUp(sizeof(VertexData) * vertices.size(), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(meshopt_Meshlet) * meshlets.size()), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(MeshletCullData) * meshletCullData.size()), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * meshletVertices.size()), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * triangles.size()), 16);
+
+  uint32_t offset{};
+  bool found = false;
+  Ref<Graphics::Buffer> buffer;
+
+  for (auto &allocation : MeshDataAllocations) {
+    if (allocation.Allocator.HasSpaceFor(spaceRequired)) {
+      offset = CHECK_RES(allocation.Allocator.Allocate(spaceRequired));
+      buffer = allocation.MeshData;
+      found = true;
+      break;
+    }
+  }
+
+  if (!found) {
+    auto &allocation = MeshDataAllocations.emplace_back();
+    if (!allocation.Allocator.HasSpaceFor(spaceRequired)) {
+      return Error::Create("Mesh is too large to fit in any block");
+    }
+
+    auto createInfo = Graphics::BufferCreationInfo{
+        .size = allocation.Allocator.backingAllocationSize,
+        .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT,
+        .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        .stagingBuffer = false,
+        .persistentMapping = false,
+        .debugName = "Mesh Data",
+    };
+
+    allocation.MeshData = CHECK_RES(Graphics::Buffer::Create(context, createInfo));
+    buffer = allocation.MeshData;
+
+    offset = CHECK_RES(allocation.Allocator.Allocate(spaceRequired));
+    found = true;
+  }
+
+  if (!found) {
+    return Error::Create("Unable to allocate memory");
+  }
+
+  std::vector<uint8_t> OpaqueData(spaceRequired);
+  GPUMesh meshInfo{
+      .Bounds = Bounds,
+      .MaterialIndex = materialIndex,
+      .TransformIndex = transformIndex,
+      .LodMeshletRanges = lodMeshletRanges,
+      .LODRanges = lodRanges,
+  };
+
+  PrintInfo("Buffer [{}], offset: {}", (void *)buffer->handle, offset);
+
+  uint32_t size = sizeof(VertexData) * vertices.size();
+  memcpy(OpaqueData.data(), vertices.data(), size); // NOLINT
+  meshInfo.VerticesBuffer = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset, size)));
+  uint32_t relativeOffset = Utils::AlignUp(size, 16);
+
+  size = sizeof(meshopt_Meshlet) * meshlets.size();
+  memcpy(OpaqueData.data() + relativeOffset, meshlets.data(), size); // NOLINT
+  meshInfo.Meshlets = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
+
+  size = sizeof(MeshletCullData) * meshletCullData.size();
+  memcpy(OpaqueData.data() + relativeOffset, meshletCullData.data(), size); // NOLINT
+  meshInfo.MeshletCullData = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
+
+  size = sizeof(uint32_t) * meshletVertices.size();
+  memcpy(OpaqueData.data() + relativeOffset, meshletVertices.data(), size); // NOLINT
+  meshInfo.MeshletVertices = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
+
+  size = sizeof(uint32_t) * triangles.size();
+  memcpy(OpaqueData.data() + relativeOffset, triangles.data(), size); // NOLINT
+  meshInfo.MeshletTriangles = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
+
+  CHECK_ERR(buffer->SetData(context, OpaqueData, offset));
+
+  return meshInfo;
+};
 } // namespace Engine::Renderer

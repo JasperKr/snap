@@ -1,12 +1,10 @@
 #include "utils.hpp"
 #include <algorithm>
-#include <bit>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <functional>
 #include <span>
 #include <unistd.h>
 #include <vector>
@@ -41,16 +39,6 @@ auto InterleaveSpans(std::vector<std::pair<std::span<const uint8_t>, size_t>> &s
   }
 
   return output;
-}
-
-auto AlignUp(size_t value, size_t alignment) -> size_t {
-  assert(alignment != 0 && (alignment & (alignment - 1)) == 0 && "Alignment must be a non-zero power of two.");
-  return (value + alignment - 1) & ~(alignment - 1);
-}
-
-auto AlignDown(size_t value, size_t alignment) -> size_t {
-  assert(alignment != 0 && (alignment & (alignment - 1)) == 0 && "Alignment must be a non-zero power of two.");
-  return value & ~(alignment - 1);
 }
 
 auto Subspan(std::span<const uint8_t> span, size_t offset, size_t size) -> std::span<const uint8_t> {

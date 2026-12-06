@@ -1,11 +1,9 @@
 #pragma once
 
-#include "Graphics/buffer.hpp"
-#include "Modules/Math/vector.hpp"
 #include "Modules/object.hpp"
-#include "Modules/stackVector.hpp"
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
+#include "renderer.hpp"
 #include <cstdint>
 #include <flecs.h>
 #include <lua.hpp>
@@ -20,17 +18,7 @@ struct Geometry { // NOLINT
   uint32_t transformIndex = UINT32_MAX;
   uint32_t meshIndex = UINT32_MAX;
 
-  Ref<Graphics::Buffer> vertices;
-  Ref<Graphics::Buffer> meshlets;
-  Ref<Graphics::Buffer> culldata;
-  Ref<Graphics::Buffer> meshletVertices;
-  Ref<Graphics::Buffer> meshletTriangles;
-
-  // vertex offset, vertex count per lod
-  Math::StackVector<Math::Uvec2, 8> DrawRanges;
-
-  // min area on screen until it goes to a lower lod
-  Math::StackVector<float, 8> LodAreaRanges;
+  Renderer::GPUMesh meshInfo;
 
   // No clue how to map vertex id -> mesh id currently
 

@@ -14,11 +14,9 @@
 #include "Jolt/Jolt.h" // IWYU pragma: keep
 #include "Jolt/Physics/PhysicsSystem.h"
 
-#include "Modules/Helpers/utils.hpp"
 #include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/bindings.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/reflectBindings.hpp"
@@ -195,51 +193,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   }
 
   RenderState::PopDebugMarker();
-
-  // static std::vector<Ref<Graphics::BufferReadback>> readbacks;
-
-  // // for (int i = 0; i < 9; i++) {
-  // auto readback = CHECK_RES(renderer.DrawBuffers.DrawLists.at(0)->Readback(context, 0, sizeof(uint32_t) * 16 * 256));
-  // readbacks.emplace_back(readback);
-  // // }
-
-  // struct DrawItem {
-  //   Math::Uvec2 Vertices;
-  //   Math::Uvec2 Meshlets;
-  //   Math::Uvec2 MeshletCullData;
-  //   Math::Uvec2 MeshletVertices;
-  //   Math::Uvec2 MeshletTriangles;
-
-  //   uint MaterialIndex;
-  //   uint TransformIndex;
-
-  //   uint ArrayOffset;
-  //   uint MeshletCount;
-  //   uint PrefixOffset;
-  //   uint padding1;
-  // };
-
-  // Error errorObj;
-
-  // Utils::UnorderedErase(readbacks, [&](Ref<BufferReadback> &readback) -> bool {
-  //   std::lock_guard<std::mutex> lock(readback->mutex);
-
-  //   if (readback->completed) {
-  //     if (readback->error.IsError()) {
-  //       errorObj = readback->error;
-  //     }
-
-  //     for (int i = 0; i < 256; i++) {
-  //       auto &data = reinterpret_cast<DrawItem *>(readback->data->GetData())[i]; // NOLINT
-  //       PrintInfo("Readback [{}]: Array offset: {}, Meshlet count: {}, Prefix offset: {}, Material: {}, Transform: {}", i, data.ArrayOffset, data.MeshletCount,
-  //                 data.PrefixOffset, data.MaterialIndex, data.TransformIndex);
-  //     }
-  //   }
-
-  //   return readback->completed;
-  // });
-
-  // return errorObj;
 
   return {};
 }
@@ -708,66 +661,10 @@ Scene::Scene(std::string name) : name(std::move(name)) {
       const auto *material = entity.try_get<Renderer::Material>();
 
       auto &context = *GetCurrentGraphicsContext();
-      auto vertexBufferAddressResult = geometry.vertices->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
+      geometry.meshInfo.MaterialIndex = material != nullptr ? material->materialSSBOIndex : renderer.NoMaterial.materialSSBOIndex;
+      geometry.meshInfo.Bounds = Math::Vec4(bounds.SphereBounds.Center, bounds.SphereBounds.Radius);
 
-      [[unlikely]]
-      if (!vertexBufferAddressResult.has_value()) {
-        lastUpdateResult = vertexBufferAddressResult.error();
-        return;
-      }
-
-      auto meshletBufferAddressResult = geometry.meshlets->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-
-      [[unlikely]]
-      if (!meshletBufferAddressResult.has_value()) {
-        lastUpdateResult = meshletBufferAddressResult.error();
-        return;
-      }
-
-      auto meshletCullDataBufferAddressResult = geometry.culldata->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-
-      [[unlikely]]
-      if (!meshletCullDataBufferAddressResult.has_value()) {
-        lastUpdateResult = meshletCullDataBufferAddressResult.error();
-        return;
-      }
-
-      auto meshletVerticesBufferAddressResult = geometry.meshletVertices->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-
-      [[unlikely]]
-      if (!meshletVerticesBufferAddressResult.has_value()) {
-        lastUpdateResult = meshletVerticesBufferAddressResult.error();
-        return;
-      }
-
-      auto meshletTrianglesBufferAddressResult = geometry.meshletTriangles->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-
-      [[unlikely]]
-      if (!meshletTrianglesBufferAddressResult.has_value()) {
-        lastUpdateResult = meshletTrianglesBufferAddressResult.error();
-        return;
-      }
-
-      Renderer::GPUMesh meshInfo{
-          .VerticesBuffer = Math::Uvec2(vertexBufferAddressResult.value()),
-          .MeshletCullData = Math::Uvec2(meshletCullDataBufferAddressResult.value()),
-          .Meshlets = Math::Uvec2(meshletBufferAddressResult.value()),
-          .MeshletVertices = Math::Uvec2(meshletVerticesBufferAddressResult.value()),
-          .Bounds = Math::Vec4(bounds.SphereBounds.Center, bounds.SphereBounds.Radius),
-          .MeshletTriangles = Math::Uvec2(meshletTrianglesBufferAddressResult.value()),
-          .MaterialIndex = material != nullptr ? material->materialSSBOIndex : renderer.NoMaterial.materialSSBOIndex,
-          .TransformIndex = geometry.transformIndex,
-      };
-
-      for (uint32_t idx = 0; idx < geometry.DrawRanges.size(); idx++) {
-        meshInfo.LodMeshletRanges.at(idx) = geometry.DrawRanges.at(idx);
-      }
-
-      for (uint32_t idx = 0; idx < geometry.LodAreaRanges.size(); idx++) {
-        meshInfo.LODRanges.at(idx) = geometry.LodAreaRanges.at(idx);
-      }
-
-      auto span = std::span<Renderer::GPUMesh>(&meshInfo, 1);
+      auto span = std::span<Renderer::GPUMesh>(&geometry.meshInfo, 1);
 
       lastUpdateResult = renderer.MeshBuffer->GetBuffer()->SetData(context, span, geometry.meshIndex * renderer.MeshAllocator.itemSize);
       [[unlikely]] if (lastUpdateResult.IsError()) { return; }

@@ -196,8 +196,7 @@ public bool IsVisible(CullData cullData, uint transformIndex, CullMode cullmode)
   return true;
 }
 
-// #ifdef __DEBUG
-
+#ifdef __DEBUG
 [[Flags]]
 public enum RenderError : uint32_t {
   None = 0,
@@ -219,4 +218,4 @@ public struct RenderDebugInfo {
 };
 
 public uniform RWStructuredBuffer<RenderDebugInfo>.Handle DebugOutput;
-// #endif
+#endif

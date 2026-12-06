@@ -1,5 +1,4 @@
 #include "gltfLoader.hpp"
-#include "Graphics/buffer.hpp"
 #include "Graphics/format.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/texture.hpp"
@@ -51,6 +50,9 @@
 
 namespace glTF {
 
+using VertexData = Engine::Renderer::VertexData;
+using CullData = Engine::Renderer::MeshletCullData;
+
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
 std::vector<std::vector<std::uint8_t>> Buffers;
 std::unordered_map<std::string, std::vector<std::uint8_t>> URICache;
@@ -81,15 +83,6 @@ inline auto GetUniqueName(const std::string &baseName) -> std::string {
 }
 
 inline auto GetUniqueName(const char *baseName) -> std::string { return GetUniqueName(std::string(baseName)); }
-
-struct VertexData {
-  float position[3]; // NOLINT
-  uint32_t normal;
-
-  float texcoord[2]; // NOLINT
-  uint32_t tangent;
-  uint32_t color;
-};
 
 struct MeshLoadInfo {
   std::vector<VertexData> Vertices;
@@ -1091,38 +1084,6 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
 
   PrintInfo("Loading GLTF mesh: [{}, {}]; {}", transformIndex, meshIndex, info.Name);
 
-  auto verticesCreateInfo = Graphics::BufferCreationInfo{.size = info.Vertices.size() * sizeof(VertexData),
-                                                         .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
-                                                         .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                                                         .stagingBuffer = false,
-                                                         .persistentMapping = false,
-                                                         .debugName = "Vertices"};
-
-  auto vertexBuffer = CHECK_RES(Graphics::Buffer::Create(context, verticesCreateInfo));
-
-  auto vertexSpan = std::span<VertexData>(info.Vertices);
-  CHECK_ERR(vertexBuffer->SetData(context, vertexSpan));
-
-  auto meshletVerticesCreateInfo = Graphics::BufferCreationInfo{.size = info.MeshletVertices.size() * sizeof(uint32_t),
-                                                                .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
-                                                                .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                                                                .stagingBuffer = false,
-                                                                .persistentMapping = false,
-                                                                .debugName = "Meshlet vertices"};
-
-  auto meshletVertexBuffer = CHECK_RES(Graphics::Buffer::Create(context, meshletVerticesCreateInfo));
-
-  auto meshletVerticesSpan = std::span<uint32_t>(info.MeshletVertices);
-  CHECK_ERR(meshletVertexBuffer->SetData(context, meshletVerticesSpan));
-
-  auto trianglesCreateInfo = Graphics::BufferCreationInfo{.size = info.MeshletTriangles.size() / 3 * sizeof(uint32_t),
-                                                          .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
-                                                          .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                                                          .stagingBuffer = false,
-                                                          .persistentMapping = false,
-                                                          .debugName = "Meshlet triangles"};
-
-  auto meshletTriangleBuffer = CHECK_RES(Graphics::Buffer::Create(context, trianglesCreateInfo));
   std::vector<uint32_t> meshletTriangles;
   meshletTriangles.reserve(info.MeshletTriangles.size() / 3);
 
@@ -1134,68 +1095,12 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
     meshletTriangles.emplace_back(idx0 | (idx1 << 8U) | (idx2 << 16U));
   }
 
-  auto meshletTrianglesSpan = std::span<uint32_t>(meshletTriangles);
-  CHECK_ERR(meshletTriangleBuffer->SetData(context, meshletTrianglesSpan));
-
-  auto meshletsCreateInfo = Graphics::BufferCreationInfo{.size = info.Meshlets.size() * sizeof(meshopt_Meshlet),
-                                                         .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
-                                                         .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                                                         .stagingBuffer = false,
-                                                         .persistentMapping = false,
-                                                         .debugName = "Meshlets"};
-
-  auto meshletBuffer = CHECK_RES(Graphics::Buffer::Create(context, meshletsCreateInfo));
-  auto meshletSpan = std::span<meshopt_Meshlet>(info.Meshlets);
-  CHECK_ERR(meshletBuffer->SetData(context, meshletSpan));
-
-  struct CullData {
-    explicit CullData(meshopt_Bounds bounds)
-        : BoundingSpherePosition(bounds.center[0], bounds.center[1], bounds.center[2]), BoundingSphereRadius(bounds.radius),
-          ConePosition(bounds.cone_apex[0], bounds.cone_apex[1], bounds.cone_apex[2]) {
-      uint32_t axis_x = static_cast<uint8_t>(bounds.cone_axis_s8[0]);
-      uint32_t axis_y = static_cast<uint8_t>(bounds.cone_axis_s8[1]);
-      uint32_t axis_z = static_cast<uint8_t>(bounds.cone_axis_s8[2]);
-      uint32_t theta = static_cast<uint8_t>(bounds.cone_cutoff_s8);
-
-      ConeData = axis_x | axis_y << 8U | axis_z << 16U | theta << 24U;
-    }
-
-    Math::Vec3 BoundingSpherePosition;
-    float BoundingSphereRadius{};
-
-    Math::Vec3 ConePosition;
-    uint ConeData{};
-  };
-
   std::vector<CullData> meshletCullData;
   meshletCullData.reserve(info.Meshlets.size());
 
   for (const auto &bounds : info.MeshletsBounds) {
     meshletCullData.emplace_back(bounds);
   }
-
-  auto meshletCullDataCreateInfo = Graphics::BufferCreationInfo{.size = info.Meshlets.size() * sizeof(CullData),
-                                                                .usage = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT_KHR,
-                                                                .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                                                                .stagingBuffer = false,
-                                                                .persistentMapping = false,
-                                                                .debugName = "Meshlet Cull data"};
-
-  auto meshletCullDataBuffer = CHECK_RES(Graphics::Buffer::Create(context, meshletCullDataCreateInfo));
-  auto meshletCullDataSpan = std::span<CullData>(meshletCullData);
-  CHECK_ERR(meshletCullDataBuffer->SetData(context, meshletCullDataSpan));
-
-  info.Parent.set<Engine::Geometry>(Engine::Geometry{
-      .transformIndex = transformIndex,
-      .meshIndex = meshIndex,
-      .vertices = vertexBuffer,
-      .meshlets = meshletBuffer,
-      .culldata = meshletCullDataBuffer,
-      .meshletVertices = meshletVertexBuffer,
-      .meshletTriangles = meshletTriangleBuffer,
-      .DrawRanges = {{0, static_cast<uint32_t>(info.Meshlets.size())}},
-      .LodAreaRanges = {0},
-  });
 
   auto &localBounds = info.Parent.get_mut<Engine::LocalBounds>();
   localBounds.BoxBounds.Reset();
@@ -1215,6 +1120,17 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
 
     CHECK_ERR(LoadMaterial(context, asset, basePath, material, rendererMaterial));
   }
+
+  auto meshInfo =
+      CHECK_RES(Engine::Renderer::RendererInstance.AllocateMesh(context, info.Vertices, info.Meshlets, meshletCullData, info.MeshletVertices, meshletTriangles,
+                                                                Math::Vec4(localBounds.SphereBounds.Center, localBounds.SphereBounds.Radius), 0, transformIndex,
+                                                                {Math::Uvec2{0, static_cast<uint32_t>(info.Meshlets.size())}}, {0}));
+
+  info.Parent.set<Engine::Geometry>(Engine::Geometry{
+      .transformIndex = transformIndex,
+      .meshIndex = meshIndex,
+      .meshInfo = meshInfo,
+  });
 
   return {};
 }
