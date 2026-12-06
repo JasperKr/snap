@@ -8,6 +8,7 @@ add_library(SnapEngine
   material.cpp
   gltfLoader.cpp
   renderer.cpp
+  sceneGeometry.cpp
   style.cpp
   defer.cpp
   physics.cpp

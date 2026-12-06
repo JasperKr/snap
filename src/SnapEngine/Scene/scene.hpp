@@ -16,6 +16,7 @@ You can use Jolt/Jolt.h in your precompiled header to speed up compilation.
 #include "material.hpp"
 #include "physicsSetup.hpp"
 #include <flecs.h>
+#include <functional>
 #include <lua.hpp>
 #include <string>
 #include <vector>
@@ -45,7 +46,7 @@ struct DrawItem {
 struct Scene : Object {
   flecs::world world;
   std::vector<flecs::system> preRender;
-  flecs::system finalizePreRenderUploads;
+  std::function<Error()> finalizePreRenderUploads;
   std::string name;
   Error lastUpdateResult = Error::Success();
   flecs::entity currentEnvironment;

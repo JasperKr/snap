@@ -1121,10 +1121,10 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
     CHECK_ERR(LoadMaterial(context, asset, basePath, material, rendererMaterial));
   }
 
-  auto meshInfo =
-      CHECK_RES(Engine::Renderer::RendererInstance.AllocateMesh(context, info.Vertices, info.Meshlets, meshletCullData, info.MeshletVertices, meshletTriangles,
-                                                                Math::Vec4(localBounds.SphereBounds.Center, localBounds.SphereBounds.Radius), 0, transformIndex,
-                                                                {Math::Uvec2{0, static_cast<uint32_t>(info.Meshlets.size())}}, {0}));
+  auto meshInfo = CHECK_RES(
+      Engine::Renderer::RendererInstance.Geometry.AllocateMesh(context, info.Vertices, info.Meshlets, meshletCullData, info.MeshletVertices, meshletTriangles,
+                                                               Math::Vec4(localBounds.SphereBounds.Center, localBounds.SphereBounds.Radius), 0, transformIndex,
+                                                               {Math::Uvec2{0, static_cast<uint32_t>(info.Meshlets.size())}}, {0}));
 
   info.Parent.set<Engine::Geometry>(Engine::Geometry{
       .transformIndex = transformIndex,

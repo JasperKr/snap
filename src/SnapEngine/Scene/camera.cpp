@@ -693,6 +693,8 @@ auto Camera::CalculateVariance(const GraphicsContext &context) -> Error {
 
 // NOLINTNEXTLINE
 auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &drawData, Scene &scene) -> Error {
+  ZoneScoped;
+
   CHECK_RES(Renderer::GlobalRenderTargetManager.ReleaseRendertargets({
       OwnedTextures.DirectLighting,
       OwnedTextures.PreviousDepth,
@@ -1192,8 +1194,6 @@ auto LuaCamera::GetBuffer(lua_State *state) -> int {
 }
 
 auto LuaCamera::Render(lua_State *state) -> int {
-  ZoneScoped;
-
   auto obj = LUA_CK_NULL(::LuaWrap::ObjectFromLua<LuaCamera>(state, 1));
   auto *camera = LUA_CK_NULL(obj->entity.try_get_mut<Camera>());
 
