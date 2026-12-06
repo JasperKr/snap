@@ -257,7 +257,7 @@ inline auto DrawRendererDebugInfo() -> Error {
 #ifndef NDEBUG
 
   if (ImGui::Begin("Renderer debug info")) {
-    auto &info = Renderer::RendererInstance.DebugInfo;
+    auto &info = Renderer::RendererInstance.Geometry.DebugInfo;
 
     ImGui::Text("Meshlets rendered: %u", info.MeshletCount);
     ImGui::Text("Meshlets culled: %u", info.MeshletsCulled);
@@ -286,7 +286,7 @@ inline auto DrawRendererDebugInfo() -> Error {
       ImGui::EndTable();
     }
 
-    using RenderError = Renderer::Renderer::RenderError;
+    using RenderError = Renderer::SceneGeometry::RenderError;
 
     static Utils::EnumStringHelper<RenderError> ErrorStringHelper{{
         {"None", RenderError::None},

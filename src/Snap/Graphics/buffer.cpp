@@ -531,14 +531,17 @@ auto Buffer::Readback(const GraphicsContext &context,
   VmaAllocationCreateInfo stagingAllocInfo = {};
   stagingAllocInfo.usage = VMA_MEMORY_USAGE_GPU_TO_CPU;
   stagingAllocInfo.flags = 0;
-  VkBuffer stagingBuffer = nullptr;
-  VmaAllocation stagingMemory = nullptr;
+
+  auto bufferReadback = Ref<BufferReadback>::Make();
 
   {
     std::lock_guard<std::mutex> lock(Graphics::GraphicsContext::mutexes.vmaAllocator);
 
-    CHECK_NEW_ERR(vmaCreateBuffer(context.vmaAllocator, &stagingBufferInfo, &stagingAllocInfo, &stagingBuffer, &stagingMemory, nullptr));
+    CHECK_NEW_ERR(
+        vmaCreateBuffer(context.vmaAllocator, &stagingBufferInfo, &stagingAllocInfo, &bufferReadback->stagingBuffer, &bufferReadback->stagingMemory, nullptr));
   }
+
+  CHECK_ERR(NameBuffer(context, bufferReadback->stagingBuffer, bufferReadback->stagingMemory, "Readback: " + debugName));
 
   auto *commandBuffer = GetVirtualCommandBuffer();
 
@@ -550,12 +553,11 @@ auto Buffer::Readback(const GraphicsContext &context,
   copyRegion.srcOffset = offset;
   copyRegion.dstOffset = 0;
   copyRegion.size = uploadSize;
-  CHECK_ERR(commandBuffer->CopyBuffer(handle, stagingBuffer, 1, &copyRegion));
+  CHECK_ERR(commandBuffer->CopyBuffer(handle, bufferReadback->stagingBuffer, 1, &copyRegion));
 
   MarkUse();
   auto timelineValue = Graphics::SemaphoreManager::GetSemaphoreValue();
 
-  auto bufferReadback = Ref<BufferReadback>::Make();
   bufferReadback->buffer = Ref<Buffer>(this);
   if (output.isValid()) {
     bufferReadback->data = output;
@@ -563,7 +565,7 @@ auto Buffer::Readback(const GraphicsContext &context,
     bufferReadback->data = Ref<Data::ByteData>::Make(uploadSize);
   }
 
-  auto readbackThread = std::thread([context, stagingBuffer, stagingMemory, timelineValue, uploadSize, bufferReadback]() -> void {
+  auto readbackThread = std::thread([context, timelineValue, uploadSize, bufferReadback]() -> void {
     {
       std::unique_lock<std::mutex> lock(Graphics::semaphoreManager.timelineCompletionMutex);
       Graphics::semaphoreManager.timelineCompletionCV.wait(lock, [&]() -> bool { return !Graphics::semaphoreManager.IsInUse(timelineValue); });
@@ -573,9 +575,12 @@ auto Buffer::Readback(const GraphicsContext &context,
     {
       std::lock_guard<std::mutex> lock(Graphics::GraphicsContext::mutexes.vmaAllocator);
 
-      VkResult result = vmaMapMemory(context.vmaAllocator, stagingMemory, &mapped);
+      VkResult result = vmaMapMemory(context.vmaAllocator, bufferReadback->stagingMemory, &mapped);
       if (result != VK_SUCCESS) {
-        vmaDestroyBuffer(context.vmaAllocator, stagingBuffer, stagingMemory);
+        vmaDestroyBuffer(context.vmaAllocator, bufferReadback->stagingBuffer, bufferReadback->stagingMemory);
+        bufferReadback->stagingBuffer = nullptr;
+        bufferReadback->stagingMemory = nullptr;
+
         bufferReadback->error = Error::Create(result);
 
         {
@@ -592,8 +597,10 @@ auto Buffer::Readback(const GraphicsContext &context,
 
     {
       std::lock_guard<std::mutex> lock(Graphics::GraphicsContext::mutexes.vmaAllocator);
-      vmaUnmapMemory(context.vmaAllocator, stagingMemory);
-      vmaDestroyBuffer(context.vmaAllocator, stagingBuffer, stagingMemory);
+      vmaUnmapMemory(context.vmaAllocator, bufferReadback->stagingMemory);
+      vmaDestroyBuffer(context.vmaAllocator, bufferReadback->stagingBuffer, bufferReadback->stagingMemory);
+      bufferReadback->stagingBuffer = nullptr;
+      bufferReadback->stagingMemory = nullptr;
     }
 
     bufferReadback->completed = true;
@@ -677,4 +684,11 @@ auto Buffer::GetAddress(const GraphicsContext &context, VkDescriptorType type, u
 
 std::atomic<VkDeviceSize> Buffer::TotalAllocatedMemory{};
 
+BufferReadback::~BufferReadback() {
+  if (stagingBuffer != nullptr) {
+    auto *ctx = GetCurrentGraphicsContext();
+    vmaUnmapMemory(ctx->vmaAllocator, stagingMemory);
+    vmaDestroyBuffer(ctx->vmaAllocator, stagingBuffer, stagingMemory);
+  }
+}
 } // namespace Graphics

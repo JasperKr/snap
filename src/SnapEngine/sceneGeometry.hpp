@@ -118,6 +118,8 @@ struct MeshletCullData {
   uint ConeData{};
 };
 
+void BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<uint32_t> &indices);
+
 struct SceneGeometry {
   static constexpr uint32_t MaxDrawsPerPass = 1024UL * 32U; // n opaque front facing, n opaque back facing, n masked none, etc
 
@@ -163,6 +165,7 @@ struct SceneGeometry {
                     Math::Vec4 Bounds, uint32_t materialIndex, uint32_t transformIndex, std::array<Math::Uvec2, 8> lodMeshletRanges,
                     std::array<float, 8> lodRanges) -> Result<GPUMesh>;
 
+  auto StartReadback(const Graphics::GraphicsContext &context) -> Error;
   auto Initialize(const Graphics::GraphicsContext &context) -> Error;
   void Deinitialize();
 

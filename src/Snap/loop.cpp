@@ -329,6 +329,7 @@ auto MainLoop(const std::vector<std::string> &arguments) -> Error {
 
 #ifdef BUNDLE_ENGINE
   Engine::Renderer::RendererInstance.Deinitialize();
+  Engine::Renderer::RendererInstance = {};
 #endif
 
   Graphics::UnloadModule();

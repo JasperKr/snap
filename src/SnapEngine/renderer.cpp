@@ -257,20 +257,7 @@ auto Renderer::NewFrame(const Graphics::GraphicsContext &context) -> Error {
   CHECK_ERR(DefaultMaterial.Update(context));
 
 #ifndef NDEBUG
-  auto readback = CHECK_RES(DrawBuffers.DebugInfo->Readback(context, 0, sizeof(RenderDebugInfo)));
-  DrawBuffers.debugInfoReadbacks.emplace_back(readback);
-
-  CHECK_ERR(DrawBuffers.DebugInfo->Clear(context, 0, 0, sizeof(RenderDebugInfo)));
-
-  Utils::UnorderedErase(DrawBuffers.debugInfoReadbacks, [&](const Ref<Graphics::BufferReadback> &readback) -> bool {
-    std::lock_guard<std::mutex> lock(readback->mutex);
-
-    if (readback->completed) {
-      DebugInfo = *reinterpret_cast<RenderDebugInfo *>(readback->data->GetData()); // NOLINT
-    }
-
-    return readback->completed;
-  });
+  CHECK_ERR(RendererInstance.Geometry.StartReadback(context));
 #endif
 
   return {};

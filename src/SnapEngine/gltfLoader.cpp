@@ -20,6 +20,7 @@
 #include "material.hpp"
 #include "mikkTSpace.hpp" // IWYU pragma: keep
 #include "renderer.hpp"
+#include "sceneGeometry.hpp"
 #include "simdjson/simdjson.h" // IWYU pragma: keep; Forces the use of project simdjson instead of system simdjson
 #include <algorithm>
 #include <array>
@@ -63,7 +64,8 @@ std::vector<Ref<Graphics::Texture>> TextureCache;
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 constexpr fastgltf::Extensions Extensions = fastgltf::Extensions::KHR_lights_punctual | fastgltf::Extensions::MSFT_texture_dds |
-                                            fastgltf::Extensions::EXT_mesh_gpu_instancing | fastgltf::Extensions::EXT_meshopt_compression;
+                                            fastgltf::Extensions::KHR_materials_specular | fastgltf::Extensions::EXT_mesh_gpu_instancing |
+                                            fastgltf::Extensions::EXT_meshopt_compression;
 
 inline auto GetUniqueName(const std::string &baseName) -> std::string {
   auto countIter = NameDuplicateCount.find(baseName);
@@ -1072,6 +1074,35 @@ inline auto OptimiseMesh(MeshLoadInfo &info) {
   //   auto &vertex = info.Vertices[info.MeshletVertices[idx]];
   //   PrintInfo("Meshlet IDX: {}, aka {}; ({}, {}, {})", idx, info.MeshletVertices[idx], vertex.position[0], vertex.position[1], vertex.position[2]);
   // }
+
+  std::vector<uint32_t> indices;
+
+  switch (info.IndexType) {
+  case VK_INDEX_TYPE_UINT32: {
+    indices.resize(info.Indices.size() / sizeof(uint32_t));
+    memcpy(indices.data(), info.Indices.data(), info.Indices.size());
+    break;
+  }
+  case VK_INDEX_TYPE_UINT16: {
+    indices.resize(info.Indices.size() / sizeof(uint16_t));
+    auto *data = reinterpret_cast<uint16_t *>(info.Indices.data()); // NOLINT
+    for (int i = 0; i < info.Indices.size() / sizeof(uint16_t); i++) {
+      indices[i] = data[i]; // NOLINT
+    }
+    break;
+  }
+  case VK_INDEX_TYPE_UINT8: {
+    indices.resize(info.Indices.size());
+    for (int i = 0; i < info.Indices.size(); i++) {
+      indices[i] = info.Indices.at(i);
+    }
+    break;
+  }
+  default:
+    assert(false);
+  };
+
+  Engine::Renderer::BuildContinuousLods(info.Vertices, indices);
 }
 
 inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *world, MeshLoadInfo &info, const fastgltf::Asset &asset,

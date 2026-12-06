@@ -6,7 +6,11 @@
 #include "meshoptimizer.h"
 #include <array>
 #include <cstdint>
+#include <span>
 #include <vector>
+
+#define CLUSTERLOD_IMPLEMENTATION
+#include "meshoptimizer/demo/clusterlod.h"
 
 namespace Engine::Renderer {
 
@@ -78,6 +82,48 @@ auto SceneGeometry::Deinitialize() -> void {
   DrawBuffers.DrawIndices.reset();
   DrawBuffers.MeshletCount.reset();
   DrawBuffers.DrawLists = {};
+#ifndef NDEBUG
+  DrawBuffers.DebugInfo.reset();
+#endif
+  DrawBuffers.debugInfoReadbacks.clear();
+}
+
+void BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<uint32_t> &indices) {
+  clodConfig config = clodDefaultConfig(/*max_triangles=*/126);
+
+  // If raytracing: config = clodDefaultConfigRT(config.max_triangles);
+
+  const std::array<float, 1> attribute_weights = {0.5F};
+
+  clodMesh mesh = {};
+  mesh.indices = indices.data();
+  mesh.index_count = indices.size();
+  mesh.vertex_count = vertices.size();
+  mesh.vertex_positions = &vertices[0].position[0];
+  mesh.vertex_positions_stride = sizeof(VertexData);
+  mesh.vertex_attributes = reinterpret_cast<const float *>(&vertices[0].normal); // NOLINT ===> TODO: Is this fine?
+  mesh.vertex_attributes_stride = sizeof(VertexData);
+  mesh.attribute_weights = attribute_weights.data();
+  mesh.attribute_count = attribute_weights.size();
+  mesh.attribute_protect_mask = (1U << 1U) | (1U << 2U);
+
+  std::vector<clodGroup> groups;
+
+  std::vector<std::pair<uint32_t, uint32_t>> group_clusters; // per group: (offset, count) into cluster_data
+  std::vector<std::pair<int32_t, uint32_t>> cluster_data;    // per cluster: (clodCluster::refined, triangle count)
+
+  clodBuild(config, mesh, [&](clodGroup group, const clodCluster *clusters, size_t cluster_count) -> int32_t {
+    group_clusters.emplace_back(uint32_t(cluster_data.size()), uint32_t(cluster_count));
+
+    for (size_t i = 0; i < cluster_count; ++i) {
+      const clodCluster &cluster = clusters[i]; // NOLINT
+
+      cluster_data.emplace_back(cluster.refined, uint32_t(cluster.index_count / 3));
+    }
+
+    groups.emplace_back(group);
+    return int32_t(groups.size() - 1);
+  });
 }
 
 auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices,
@@ -167,6 +213,25 @@ auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const
   CHECK_ERR(buffer->SetData(context, OpaqueData, offset));
 
   return meshInfo;
+}
+
+auto SceneGeometry::StartReadback(const Graphics::GraphicsContext &context) -> Error {
+  auto readback = CHECK_RES(DrawBuffers.DebugInfo->Readback(context, 0, sizeof(SceneGeometry::RenderDebugInfo)));
+  DrawBuffers.debugInfoReadbacks.emplace_back(readback);
+
+  CHECK_ERR(DrawBuffers.DebugInfo->Clear(context, 0, 0, sizeof(SceneGeometry::RenderDebugInfo)));
+
+  Utils::UnorderedErase(DrawBuffers.debugInfoReadbacks, [&](const Ref<Graphics::BufferReadback> &readback) -> bool {
+    std::lock_guard<std::mutex> lock(readback->mutex);
+
+    if (readback->completed) {
+      DebugInfo = *reinterpret_cast<SceneGeometry::RenderDebugInfo *>(readback->data->GetData()); // NOLINT
+    }
+
+    return readback->completed;
+  });
+
+  return {};
 }
 
 } // namespace Engine::Renderer

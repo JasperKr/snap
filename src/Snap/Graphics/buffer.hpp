@@ -38,7 +38,7 @@ struct BufferCreationInfo {
 
 const static Type LuaBufferReadbackType = Type("BufferReadback");
 
-struct BufferReadback : Object {
+struct BufferReadback : Object { // NOLINT
   static auto GetType() -> Type const * { return &LuaBufferReadbackType; }
   auto GetInstanceType() const -> Type const * override { return BufferReadback::GetType(); }
 
@@ -49,6 +49,11 @@ struct BufferReadback : Object {
 
   mutable std::mutex mutex;
   std::condition_variable conditionVar;
+
+  VkBuffer stagingBuffer;
+  VmaAllocation stagingMemory;
+
+  ~BufferReadback() override;
 };
 
 auto FlushBufferUploads(const struct GraphicsContext &context) -> Error;
