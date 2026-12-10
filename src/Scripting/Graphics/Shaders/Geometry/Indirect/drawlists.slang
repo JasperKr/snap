@@ -21,29 +21,47 @@ public struct Vertex {
   public half4 GetColor() { return UnpackColor(Color); }
 };
 
-public struct Meshlet {
-  public uint VertexOffset;
-  public uint TriangleOffset;
+public struct Cluster {
+  public float3 center;
+  public int refined;
 
+  public float radius;
+  public float error;
+
+  public uint VertexOffset;
   public uint VertexCount;
+
+  public uint TriangleOffset;
   public uint TriangleCount;
+};
+
+public struct ClodGroup {
+  // sphere bounds, in mesh coordinate space
+  public float3 center;
+  public float radius;
+
+  // combined simplification error, in mesh coordinate space
+  public float error;
+
+  public int depth;
 };
 
 // A mesh is part of one buffer, lod's are ranges into that buffer
 // this is done as an optimisation, so a mesh can be part of a big buffer storing multiple meshes
 public struct Mesh {
   public StructuredBuffer<Vertex>.Handle Vertices;
-  public StructuredBuffer<CullData>.Handle MeshletCullData;
-  public StructuredBuffer<Meshlet>.Handle Meshlets;
-  public StructuredBuffer<uint>.Handle MeshletVertices;
+  public StructuredBuffer<CullData>.Handle ClusterCullData;
+  public StructuredBuffer<Cluster>.Handle Clusters;     // Parent cluster, bounds, vtx cnt and indices offset
+  public StructuredBuffer<uint>.Handle ClusterVertices; // Mesh indices
 
-  public float4 Bounds;
-  public StructuredBuffer<uint>.Handle MeshletTriangles;
+  public StructuredBuffer<uint>.Handle ClusterTriangles;
+  public StructuredBuffer<ClodGroup>.Handle Groups;   // Group = tree depth + bounds
+  public StructuredBuffer<uint>.Handle ClusterRanges; // [Group] = cluster range
 
   public uint MaterialIndex;
   public uint TransformIndex;
 
-  public uint2 LodMeshletRanges[MaxLods];
+  public float4 Bounds;
 
   // Range area for each lod, lod 0 is range [1 to v] and the rest is [v:N-1 to v]
   // The last lod MUST end at 0, thus lod 0 can be set to 0 to disable LOD's.
@@ -124,10 +142,12 @@ public struct Mesh {
 
 public struct DrawItem {
   public StructuredBuffer<Vertex>.Handle Vertices;
-  public StructuredBuffer<Meshlet>.Handle Meshlets;
-  public StructuredBuffer<CullData>.Handle MeshletCullData;
-  public StructuredBuffer<uint>.Handle MeshletVertices;
-  public StructuredBuffer<uint>.Handle MeshletTriangles;
+  public StructuredBuffer<CullData>.Handle ClusterCullData;
+  public StructuredBuffer<Cluster>.Handle Clusters;     // Parent cluster, bounds, vtx cnt and indices offset
+  public StructuredBuffer<uint>.Handle ClusterVertices; // Mesh indices
+  public StructuredBuffer<uint>.Handle ClusterTriangles;
+  public StructuredBuffer<ClodGroup>.Handle Groups;   // Group = tree depth + bounds
+  public StructuredBuffer<uint>.Handle ClusterRanges; // [Group] = cluster range
 
   public uint MaterialIndex;
   public uint TransformIndex;
@@ -142,11 +162,11 @@ public struct DrawItem {
   public MaterialData GetMaterial() { return MaterialBuffer[MaterialIndex]; }
 
   public uint3 GetTriangle(uint index) {
-    uint idx = MeshletTriangles[index];
+    uint idx = ClusterTriangles[index];
     return uint3(idx & 0xFFU, (idx >> 8U) & 0xFFU, (idx >> 16U) & 0xFFU);
   }
 
-  public uint GetVertex(uint index) { return MeshletVertices[index]; }
+  public uint GetVertex(uint index) { return ClusterVertices[index]; }
 };
 
 public struct CullData {

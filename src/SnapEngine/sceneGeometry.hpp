@@ -14,6 +14,10 @@
 #include <meshoptimizer/src/meshoptimizer.h>
 #include <vector>
 #include <vulkan/vulkan_core.h>
+
+struct clodGroup;
+struct clodCluster;
+
 namespace Engine::Renderer {
 
 const std::vector<Graphics::BufferComponent> ModelTransformBufferComponents = {
@@ -35,23 +39,27 @@ const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
         .format = VK_FORMAT_R32G32_UINT,
     },
     Graphics::BufferComponent{
-        .name = "CullData",
+        .name = "ClusterCullData",
         .format = VK_FORMAT_R32G32_UINT,
     },
     Graphics::BufferComponent{
-        .name = "Meshlets",
+        .name = "Clusters",
         .format = VK_FORMAT_R32G32_UINT,
     },
     Graphics::BufferComponent{
-        .name = "MeshletVertices",
+        .name = "ClusterVertices",
         .format = VK_FORMAT_R32G32_UINT,
     },
     Graphics::BufferComponent{
-        .name = "Bounds",
-        .format = VK_FORMAT_R32G32B32A32_SFLOAT,
+        .name = "ClusterTriangles",
+        .format = VK_FORMAT_R32G32_UINT,
     },
     Graphics::BufferComponent{
-        .name = "MeshletTriangles",
+        .name = "Groups",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "ClusterRanges",
         .format = VK_FORMAT_R32G32_UINT,
     },
     Graphics::BufferComponent{
@@ -63,9 +71,8 @@ const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
         .format = VK_FORMAT_R32_UINT,
     },
     Graphics::BufferComponent{
-        .name = "DrawRanges",
-        .format = VK_FORMAT_R32G32_UINT,
-        .arraySize = 8,
+        .name = "Bounds",
+        .format = VK_FORMAT_R32G32B32A32_SFLOAT,
     },
     Graphics::BufferComponent{
         .name = "LodRanges",
@@ -75,19 +82,52 @@ const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
 };
 
 struct GPUMesh {
-  Math::Uvec2 VerticesBuffer{};
-  Math::Uvec2 MeshletCullData{};
-  Math::Uvec2 Meshlets{};
-  Math::Uvec2 MeshletVertices{};
+  Math::Uvec2 Vertices{};
+  Math::Uvec2 ClusterCullData{};
+  Math::Uvec2 Clusters{}; // Parent cluster, bounds, vtx cnt and indices offset
+  Math::Uvec2 ClusterVertices{};
 
-  Math::Vec4 Bounds; // sphere center + radius
+  Math::Uvec2 ClusterTriangles{};
+  Math::Uvec2 Groups{};        // Group = tree depth + bounds
+  Math::Uvec2 ClusterRanges{}; // [Group] = cluster range
 
-  Math::Uvec2 MeshletTriangles{};
   uint32_t MaterialIndex{};
   uint32_t TransformIndex{};
 
-  std::array<Math::Uvec2, 8> LodMeshletRanges{};
+  Math::Vec4 Bounds; // sphere center + radius
+
   std::array<float, 8> LODRanges{};
+};
+
+struct GPUCluster {
+  std::array<float, 3> center;
+  int refined;
+
+  float radius;
+  float error;
+
+  uint32_t VertexOffset;
+  uint32_t VertexCount;
+
+  uint32_t TriangleOffset;
+  uint32_t TriangleCount;
+
+  uint32_t padding_0;
+  uint32_t padding_1;
+};
+
+struct GPUClodGroup {
+  // sphere bounds, in mesh coordinate space
+  std::array<float, 3> center;
+  float radius;
+
+  // combined simplification error, in mesh coordinate space
+  float error;
+
+  int depth;
+
+  uint32_t padding_0;
+  uint32_t padding_1;
 };
 
 struct VertexData {
@@ -118,7 +158,17 @@ struct MeshletCullData {
   uint ConeData{};
 };
 
-void BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<uint32_t> &indices);
+struct MeshLODInfo {
+  std::vector<GPUClodGroup> groups;
+  std::vector<GPUCluster> clusters;
+  std::vector<uint32_t> clusterVertices;
+  std::vector<uint32_t> clusterTriangles;
+  std::vector<MeshletCullData> culldata;
+
+  std::vector<uint32_t> clusterRanges; // per group: (offset, count) into cluster_data
+};
+
+auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<uint32_t> &indices) -> MeshLODInfo;
 
 struct SceneGeometry {
   static constexpr uint32_t MaxDrawsPerPass = 1024UL * 32U; // n opaque front facing, n opaque back facing, n masked none, etc
@@ -160,10 +210,8 @@ struct SceneGeometry {
 
   std::vector<MeshDataAllocation> MeshDataAllocations;
 
-  auto AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices, const std::vector<meshopt_Meshlet> &meshlets,
-                    const std::vector<MeshletCullData> &meshletCullData, const std::vector<uint32_t> &meshletVertices, const std::vector<uint32_t> &triangles,
-                    Math::Vec4 Bounds, uint32_t materialIndex, uint32_t transformIndex, std::array<Math::Uvec2, 8> lodMeshletRanges,
-                    std::array<float, 8> lodRanges) -> Result<GPUMesh>;
+  auto AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices, Math::Vec4 Bounds, uint32_t materialIndex,
+                    uint32_t transformIndex, std::array<float, 8> lodRanges, const MeshLODInfo &lodInfo) -> Result<GPUMesh>;
 
   auto StartReadback(const Graphics::GraphicsContext &context) -> Error;
   auto Initialize(const Graphics::GraphicsContext &context) -> Error;

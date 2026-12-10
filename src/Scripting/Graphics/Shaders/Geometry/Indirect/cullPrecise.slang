@@ -87,7 +87,7 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
     localMeshletIndex = invocationID - drawItem.PrefixOffset;
 
     if (localMeshletIndex < drawItem.MeshletCount) {
-      CullData data = drawItem.MeshletCullData[localMeshletIndex];
+      CullData data = drawItem.ClusterCullData[localMeshletIndex];
       MaterialData material = drawItem.GetMaterial();
 
       visible = IsVisible(data, drawItem.TransformIndex, material.cullMode);

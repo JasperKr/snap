@@ -56,7 +56,9 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   if (visible) {
     MaterialData material = mesh.GetMaterial();
     bufferIdx = GetBufferIndex(material.alphaMode, material.cullMode);
-    drawrange = mesh.LodMeshletRanges[lodIndex];
+
+    uint rangedata = mesh.ClusterRanges[0];
+    drawrange = uint2(rangedata & 0xFFFFU, rangedata >> 16U);
 
     if (drawrange.y == 0 || material.cullMode == CullMode.All || material.alphaMode > 2 || material.cullMode > 2) {
       visible = false;
@@ -81,8 +83,8 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
       }
     }
 
-    DrawItems[bufferIdx][index] = DrawItem(mesh.Vertices, mesh.Meshlets, mesh.MeshletCullData, mesh.MeshletVertices, mesh.MeshletTriangles, mesh.MaterialIndex,
-                                           mesh.TransformIndex, drawrange.x, drawrange.y - drawrange.x, 0);
+    DrawItems[bufferIdx][index] = DrawItem(mesh.Vertices, mesh.ClusterCullData, mesh.Clusters, mesh.ClusterVertices, mesh.ClusterTriangles, mesh.Groups,
+                                           mesh.ClusterRanges, mesh.MaterialIndex, mesh.TransformIndex, drawrange.x, drawrange.y - drawrange.x, 0);
 #ifdef __DEBUG
     InterlockedAdd(DebugOutput[0].ModelCount, 1);
     InterlockedAdd(DebugOutput[0].DrawVariantCounts[bufferIdx], 1);

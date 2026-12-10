@@ -5,6 +5,7 @@ set(MikkTSpace_INCLUDE_DIR ${PROJECT_SOURCE_DIR}/external/MikkTSpace)
 message(STATUS "SnapEngine include: ${PROJECT_SOURCE_DIR}/src/Snap")
 
 add_library(SnapEngine
+  clodImplementation.cpp
   material.cpp
   gltfLoader.cpp
   renderer.cpp

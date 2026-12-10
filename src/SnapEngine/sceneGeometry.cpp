@@ -2,15 +2,15 @@
 #include "Graphics/graphicsContext.hpp"
 #include "Modules/Helpers/utils.hpp"
 #include "Modules/Math/vector.hpp"
+#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "meshoptimizer.h"
 #include <array>
+#include <cassert>
 #include <cstdint>
+#include <meshoptimizer/demo/clusterlod.h>
 #include <span>
 #include <vector>
-
-#define CLUSTERLOD_IMPLEMENTATION
-#include "meshoptimizer/demo/clusterlod.h"
 
 namespace Engine::Renderer {
 
@@ -42,7 +42,7 @@ auto Renderer::SceneGeometry::Initialize(const Graphics::GraphicsContext &contex
 #ifndef NDEBUG
   Graphics::BufferCreationInfo debugInfo = {
       .size = sizeof(RenderDebugInfo),
-      .usage = (uint32_t)VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+      .usage = (uint32_t)VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
       .persistentMapping = false,
@@ -88,8 +88,29 @@ auto SceneGeometry::Deinitialize() -> void {
   DrawBuffers.debugInfoReadbacks.clear();
 }
 
-void BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<uint32_t> &indices) {
-  clodConfig config = clodDefaultConfig(/*max_triangles=*/126);
+auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<uint32_t> &indices) -> MeshLODInfo {
+  clodConfig config = {};
+  config.max_vertices = 64;
+  config.min_triangles = 126 / 3;
+  config.max_triangles = 126;
+
+  config.partition_spatial = true;
+  config.partition_size = 16;
+
+  config.cluster_spatial = false;
+  config.cluster_split_factor = 2.0F;
+
+  config.optimize_clusters = true;
+  config.optimize_clusters_level = 1;
+
+  config.simplify_ratio = 0.5F;
+  config.simplify_threshold = 0.85F;
+  config.simplify_error_merge_previous = 1.F;
+  config.simplify_error_factor_sloppy = 2.0F;
+  config.simplify_permissive = true;
+  config.simplify_fallback_permissive =
+      false; // note: by default we run in permissive mode, but it's also possible to disable that and use it only as a fallback
+  config.simplify_fallback_sloppy = true;
 
   // If raytracing: config = clodDefaultConfigRT(config.max_triangles);
 
@@ -107,35 +128,91 @@ void BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
   mesh.attribute_count = attribute_weights.size();
   mesh.attribute_protect_mask = (1U << 1U) | (1U << 2U);
 
-  std::vector<clodGroup> groups;
-
-  std::vector<std::pair<uint32_t, uint32_t>> group_clusters; // per group: (offset, count) into cluster_data
-  std::vector<std::pair<int32_t, uint32_t>> cluster_data;    // per cluster: (clodCluster::refined, triangle count)
+  MeshLODInfo output{};
 
   clodBuild(config, mesh, [&](clodGroup group, const clodCluster *clusters, size_t cluster_count) -> int32_t {
-    group_clusters.emplace_back(uint32_t(cluster_data.size()), uint32_t(cluster_count));
+    assert(cluster_count != 0U);
+    assert(output.clusters.size() <= 0xFFFFU);
+    assert(cluster_count <= 0xFFFFU);
+
+    output.clusterRanges.emplace_back(output.clusters.size() | (cluster_count << 16U));
 
     for (size_t i = 0; i < cluster_count; ++i) {
       const clodCluster &cluster = clusters[i]; // NOLINT
 
-      cluster_data.emplace_back(cluster.refined, uint32_t(cluster.index_count / 3));
+      GPUCluster gpuCluster = {
+          .center = {cluster.bounds.center[0], cluster.bounds.center[1], cluster.bounds.center[2]},
+          .refined = cluster.refined,
+          .radius = cluster.bounds.radius,
+          .error = cluster.bounds.error,
+      };
+
+      std::vector<uint32_t> meshletVertices(64);
+      std::vector<uint8_t> meshletTriangleIndices(126UL * 3);
+
+      uint32_t unique = meshopt_extractMeshletIndices(meshletVertices.data(), meshletTriangleIndices.data(), cluster.indices, cluster.index_count);
+      meshletVertices.resize(unique);
+
+      std::vector<uint32_t> meshletTriangles;
+      meshletTriangles.reserve(126UL);
+
+      for (int i = 0; i < cluster.index_count; i += 3) {
+        uint32_t idx0 = meshletTriangleIndices[i];     // NOLINT
+        uint32_t idx1 = meshletTriangleIndices[i + 1]; // NOLINT
+        uint32_t idx2 = meshletTriangleIndices[i + 2]; // NOLINT
+
+        meshletTriangles.emplace_back(idx0 | (idx1 << 8U) | (idx2 << 16U));
+      }
+
+      output.culldata.emplace_back(meshopt_computeMeshletBounds(meshletVertices.data(), meshletTriangleIndices.data(), cluster.index_count / 3,
+                                                                &vertices[0].position[0], vertices.size(), sizeof(VertexData)));
+
+      gpuCluster.VertexCount = unique;
+      gpuCluster.VertexOffset = output.clusterVertices.size();
+
+      gpuCluster.TriangleCount = meshletTriangles.size();
+      gpuCluster.TriangleOffset = output.clusterTriangles.size();
+
+      output.clusterVertices.append_range(meshletVertices);
+      output.clusterTriangles.append_range(meshletTriangles);
+
+      output.clusters.emplace_back(gpuCluster);
     }
 
-    groups.emplace_back(group);
-    return int32_t(groups.size() - 1);
+    output.groups.emplace_back(GPUClodGroup{
+        .center = {group.simplified.center[0], group.simplified.center[1], group.simplified.center[2]},
+        .radius = group.simplified.radius,
+        .error = group.simplified.error,
+        .depth = group.depth,
+    });
+
+    return int32_t(output.groups.size() - 1);
   });
+
+  PrintInfo("First cluster group range: {} - {}", output.clusterRanges.at(0) & 0xFFFFU, output.clusterRanges.at(0) >> 16U);
+  assert(output.culldata.size() != 0);
+
+  return output;
 }
 
-auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices,
-                                 const std::vector<meshopt_Meshlet> &meshlets, const std::vector<MeshletCullData> &meshletCullData,
-                                 const std::vector<uint32_t> &meshletVertices, const std::vector<uint32_t> &triangles, Math::Vec4 Bounds,
-                                 uint32_t materialIndex, uint32_t transformIndex, std::array<Math::Uvec2, 8> lodMeshletRanges, std::array<float, 8> lodRanges)
-    -> Result<GPUMesh> {
+auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices, Math::Vec4 Bounds, uint32_t materialIndex,
+                                 uint32_t transformIndex, std::array<float, 8> lodRanges, const MeshLODInfo &lodInfo) -> Result<GPUMesh> {
   uint32_t spaceRequired = Utils::AlignUp(sizeof(VertexData) * vertices.size(), 16);
-  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(meshopt_Meshlet) * meshlets.size()), 16);
-  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(MeshletCullData) * meshletCullData.size()), 16);
-  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * meshletVertices.size()), 16);
-  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * triangles.size()), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(MeshletCullData) * lodInfo.culldata.size()), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(GPUCluster) * lodInfo.clusters.size()), 16);
+
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * lodInfo.clusterVertices.size()), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * lodInfo.clusterTriangles.size()), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(GPUClodGroup) * lodInfo.groups.size()), 16);
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * lodInfo.clusterRanges.size()), 16); // 16-bit offset, 16-bit count
+
+  ERR_ASSERT(vertices.size() != 0);
+  ERR_ASSERT(lodInfo.culldata.size() != 0);
+  ERR_ASSERT(lodInfo.clusters.size() != 0);
+  ERR_ASSERT(lodInfo.clusterVertices.size() != 0);
+  ERR_ASSERT(lodInfo.clusterTriangles.size() != 0);
+  ERR_ASSERT(lodInfo.groups.size() != 0);
+  ERR_ASSERT(lodInfo.clusterRanges.size() != 0);
 
   uint32_t offset{};
   bool found = false;
@@ -178,36 +255,45 @@ auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const
 
   std::vector<uint8_t> OpaqueData(spaceRequired);
   GPUMesh meshInfo{
-      .Bounds = Bounds,
       .MaterialIndex = materialIndex,
       .TransformIndex = transformIndex,
-      .LodMeshletRanges = lodMeshletRanges,
+      .Bounds = Bounds,
       .LODRanges = lodRanges,
   };
 
   uint32_t size = sizeof(VertexData) * vertices.size();
   memcpy(OpaqueData.data(), vertices.data(), size); // NOLINT
-  meshInfo.VerticesBuffer = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset, size)));
+  meshInfo.Vertices = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset, size)));
   uint32_t relativeOffset = Utils::AlignUp(size, 16);
 
-  size = sizeof(meshopt_Meshlet) * meshlets.size();
-  memcpy(OpaqueData.data() + relativeOffset, meshlets.data(), size); // NOLINT
-  meshInfo.Meshlets = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  size = sizeof(MeshletCullData) * lodInfo.culldata.size();
+  memcpy(OpaqueData.data() + relativeOffset, lodInfo.culldata.data(), size); // NOLINT
+  meshInfo.ClusterCullData = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
   relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
 
-  size = sizeof(MeshletCullData) * meshletCullData.size();
-  memcpy(OpaqueData.data() + relativeOffset, meshletCullData.data(), size); // NOLINT
-  meshInfo.MeshletCullData = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  size = sizeof(GPUCluster) * lodInfo.clusters.size();
+  memcpy(OpaqueData.data() + relativeOffset, lodInfo.clusters.data(), size); // NOLINT
+  meshInfo.Clusters = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
   relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
 
-  size = sizeof(uint32_t) * meshletVertices.size();
-  memcpy(OpaqueData.data() + relativeOffset, meshletVertices.data(), size); // NOLINT
-  meshInfo.MeshletVertices = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  size = sizeof(uint32_t) * lodInfo.clusterVertices.size();
+  memcpy(OpaqueData.data() + relativeOffset, lodInfo.clusterVertices.data(), size); // NOLINT
+  meshInfo.ClusterVertices = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
   relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
 
-  size = sizeof(uint32_t) * triangles.size();
-  memcpy(OpaqueData.data() + relativeOffset, triangles.data(), size); // NOLINT
-  meshInfo.MeshletTriangles = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  size = sizeof(uint32_t) * lodInfo.clusterTriangles.size();
+  memcpy(OpaqueData.data() + relativeOffset, lodInfo.clusterTriangles.data(), size); // NOLINT
+  meshInfo.ClusterTriangles = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
+
+  size = sizeof(GPUClodGroup) * lodInfo.groups.size();
+  memcpy(OpaqueData.data() + relativeOffset, lodInfo.groups.data(), size); // NOLINT
+  meshInfo.Groups = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
+  relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
+
+  size = sizeof(uint32_t) * lodInfo.clusterRanges.size();
+  memcpy(OpaqueData.data() + relativeOffset, lodInfo.clusterRanges.data(), size); // NOLINT
+  meshInfo.ClusterRanges = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
   relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
 
   CHECK_ERR(buffer->SetData(context, OpaqueData, offset));

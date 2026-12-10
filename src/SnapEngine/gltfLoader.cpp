@@ -30,6 +30,7 @@
 #include <cstring>
 #include <execution>
 #include <flecs.h>
+#include <meshoptimizer/demo/clusterlod.h>
 #include <mutex>
 #include <numeric>
 #include <public/tracy/Tracy.hpp>
@@ -99,6 +100,8 @@ struct MeshLoadInfo {
   std::string Name;
   flecs::entity Parent;
   fastgltf::OptionalWithFlagValue<unsigned long> MaterialIndex;
+
+  Engine::Renderer::MeshLODInfo LodInfo;
 };
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
@@ -975,106 +978,6 @@ auto GetInterleavedStride(const Graphics::VertexFormat &format) -> size_t {
 inline auto OptimiseMesh(MeshLoadInfo &info) {
   ZoneScoped;
 
-  size_t indexCount = 0;
-  PrintInfo("Vertex count: {}", info.Vertices.size());
-
-  switch (info.IndexType) {
-  case VK_INDEX_TYPE_UINT8:
-    indexCount = info.Indices.size() / sizeof(uint8_t);
-    OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint8_t *>(info.Indices.data()), indexCount), info.Vertices, info.Vertices.size());
-    break;
-  case VK_INDEX_TYPE_UINT16:
-    indexCount = info.Indices.size() / sizeof(uint16_t);
-    OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint16_t *>(info.Indices.data()), indexCount), info.Vertices, info.Vertices.size());
-    break;
-  case VK_INDEX_TYPE_UINT32:
-    indexCount = info.Indices.size() / sizeof(uint32_t);
-    OptimizeMesh( // NOLINTNEXTLINE
-        std::span(reinterpret_cast<uint32_t *>(info.Indices.data()), indexCount), info.Vertices, info.Vertices.size());
-    break;
-  case VK_INDEX_TYPE_NONE_KHR:
-  case VK_INDEX_TYPE_MAX_ENUM:
-    break;
-  }
-
-  PrintInfo("Index count: {}", indexCount);
-
-  const size_t max_vertices = 64;
-  const size_t max_triangles = 126;
-  const float cone_weight = 0.25F;
-  size_t max_meshlets = 0;
-  size_t meshlet_count = 0;
-
-  {
-    ZoneScopedN("Calculate max meshlets");
-    max_meshlets = meshopt_buildMeshletsBound(indexCount, max_vertices, max_triangles);
-  }
-
-  info.Meshlets.resize(max_meshlets);
-  info.MeshletVertices.resize(indexCount);
-  info.MeshletTriangles.resize(indexCount);
-
-  auto *vertexData = reinterpret_cast<float *>(info.Vertices.data()); // NOLINT
-
-  {
-    ZoneScopedN("Build meshlets");
-
-    switch (info.IndexType) {
-    case VK_INDEX_TYPE_UINT8:
-      meshlet_count = meshopt_buildMeshlets(info.Meshlets.data(), info.MeshletVertices.data(), info.MeshletTriangles.data(), // NOLINTNEXTLINE
-                                            reinterpret_cast<uint8_t *>(info.Indices.data()), indexCount, vertexData, info.Vertices.size(), sizeof(VertexData),
-                                            max_vertices, max_triangles, cone_weight);
-      break;
-    case VK_INDEX_TYPE_UINT16:
-      meshlet_count = meshopt_buildMeshlets(info.Meshlets.data(), info.MeshletVertices.data(), info.MeshletTriangles.data(), // NOLINTNEXTLINE
-                                            reinterpret_cast<uint16_t *>(info.Indices.data()), indexCount, vertexData, info.Vertices.size(), sizeof(VertexData),
-                                            max_vertices, max_triangles, cone_weight);
-      break;
-    case VK_INDEX_TYPE_UINT32:
-      meshlet_count = meshopt_buildMeshlets(info.Meshlets.data(), info.MeshletVertices.data(), info.MeshletTriangles.data(), // NOLINTNEXTLINE
-                                            reinterpret_cast<uint32_t *>(info.Indices.data()), indexCount, vertexData, info.Vertices.size(), sizeof(VertexData),
-                                            max_vertices, max_triangles, cone_weight);
-      break;
-    case VK_INDEX_TYPE_NONE_KHR:
-    case VK_INDEX_TYPE_MAX_ENUM:
-      break;
-    }
-  }
-
-  const meshopt_Meshlet &last = info.Meshlets[meshlet_count - 1];
-
-  info.MeshletVertices.resize(last.vertex_offset + last.vertex_count);
-  info.MeshletTriangles.resize(last.triangle_offset + (last.triangle_count * 3));
-  info.Meshlets.resize(meshlet_count);
-
-  info.MeshletsBounds.reserve(info.Meshlets.size());
-
-  for (auto &meshlet : info.Meshlets) {
-    ZoneScopedN("Load meshlet");
-    meshopt_optimizeMeshlet(&info.MeshletVertices[meshlet.vertex_offset], &info.MeshletTriangles[meshlet.triangle_offset], meshlet.triangle_count,
-                            meshlet.vertex_count);
-
-    info.MeshletsBounds.emplace_back(meshopt_computeMeshletBounds(&info.MeshletVertices[meshlet.vertex_offset], &info.MeshletTriangles[meshlet.triangle_offset],
-                                                                  meshlet.triangle_count, vertexData, info.Vertices.size(), sizeof(VertexData)));
-  }
-
-  // int idx = 0;
-  // for (const auto vtx : info.Vertices) {
-  //   PrintInfo("Vertex: {}, aka ({}, {}, {})", idx++, vtx.position[0], vtx.position[1], vtx.position[2]);
-  // }
-
-  // for (const auto vtx : info.MeshletVertices) {
-  //   auto &vertex = info.Vertices[vtx];
-  //   PrintInfo("Meshlet VTX: {}, aka ({}, {}, {})", vtx, vertex.position[0], vertex.position[1], vertex.position[2]);
-  // }
-
-  // for (const auto idx : info.MeshletTriangles) {
-  //   auto &vertex = info.Vertices[info.MeshletVertices[idx]];
-  //   PrintInfo("Meshlet IDX: {}, aka {}; ({}, {}, {})", idx, info.MeshletVertices[idx], vertex.position[0], vertex.position[1], vertex.position[2]);
-  // }
-
   std::vector<uint32_t> indices;
 
   switch (info.IndexType) {
@@ -1102,7 +1005,7 @@ inline auto OptimiseMesh(MeshLoadInfo &info) {
     assert(false);
   };
 
-  Engine::Renderer::BuildContinuousLods(info.Vertices, indices);
+  info.LodInfo = Engine::Renderer::BuildContinuousLods(info.Vertices, indices);
 }
 
 inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *world, MeshLoadInfo &info, const fastgltf::Asset &asset,
@@ -1152,10 +1055,8 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
     CHECK_ERR(LoadMaterial(context, asset, basePath, material, rendererMaterial));
   }
 
-  auto meshInfo = CHECK_RES(
-      Engine::Renderer::RendererInstance.Geometry.AllocateMesh(context, info.Vertices, info.Meshlets, meshletCullData, info.MeshletVertices, meshletTriangles,
-                                                               Math::Vec4(localBounds.SphereBounds.Center, localBounds.SphereBounds.Radius), 0, transformIndex,
-                                                               {Math::Uvec2{0, static_cast<uint32_t>(info.Meshlets.size())}}, {0}));
+  auto meshInfo = CHECK_RES(Engine::Renderer::RendererInstance.Geometry.AllocateMesh(
+      context, info.Vertices, Math::Vec4(localBounds.SphereBounds.Center, localBounds.SphereBounds.Radius), 0, transformIndex, {0}, info.LodInfo));
 
   info.Parent.set<Engine::Geometry>(Engine::Geometry{
       .transformIndex = transformIndex,

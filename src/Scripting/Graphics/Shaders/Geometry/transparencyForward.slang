@@ -36,14 +36,14 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
   uint meshIdx = payload.MeshIndices[group];
 
   DrawItem item = DrawItems[meshIdx];
-  Meshlet meshlet = item.Meshlets[meshletIndex + item.ArrayOffset];
+  Cluster meshlet = item.Clusters[meshletIndex + item.ArrayOffset];
 
   SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
 
   Transform transform = GetModelTransform(item.TransformIndex);
 
   if (instance < meshlet.VertexCount) {
-    uint vertexIndex = item.MeshletVertices[instance + meshlet.VertexOffset];
+    uint vertexIndex = item.ClusterVertices[instance + meshlet.VertexOffset];
     Vertex vertex = item.Vertices[vertexIndex];
 
     MeshStageOutput outVtx;
@@ -68,7 +68,7 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
   }
 
   if (instance < meshlet.TriangleCount) {
-    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset / 3);
+    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset);
   }
 }
 
