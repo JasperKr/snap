@@ -27,7 +27,6 @@ public struct Cluster {
 
   public float radius;
   public float error;
-
   public uint VertexOffset;
   public uint VertexCount;
 
@@ -46,6 +45,25 @@ public struct ClodGroup {
   public int depth;
 };
 
+public struct ClodNode {
+  // sphere bounds, in mesh coordinate space
+  public float3 center;
+  public float radius;
+
+  // combined simplification error, in mesh coordinate space
+  public float error;
+  public int group;
+  public uint childOffset;
+  public uint childCount;
+};
+
+public struct RenderInfo {
+  public uint MeshIndex;
+  public uint GroupIndex; // Can get Group, Cluster range from this, and with cluster range all clusters as well.
+  public uint ClusterCount;
+  public uint PrefixOffset;
+};
+
 // A mesh is part of one buffer, lod's are ranges into that buffer
 // this is done as an optimisation, so a mesh can be part of a big buffer storing multiple meshes
 public struct Mesh {
@@ -57,9 +75,13 @@ public struct Mesh {
   public StructuredBuffer<uint>.Handle ClusterTriangles;
   public StructuredBuffer<ClodGroup>.Handle Groups;   // Group = tree depth + bounds
   public StructuredBuffer<uint>.Handle ClusterRanges; // [Group] = cluster range
+  public StructuredBuffer<ClodNode>.Handle Nodes;     // Tree nodes
 
   public uint MaterialIndex;
   public uint TransformIndex;
+
+  public uint RootNodeCount;
+  public uint ClusterCount;
 
   public float4 Bounds;
 
@@ -137,36 +159,20 @@ public struct Mesh {
 
   public float4x4 GetTransform() { return ModelTransforms[TransformIndex].ModelMatrix; }
   public float4x4 GetNormalMatrix() { return ModelTransforms[TransformIndex].NormalMatrix; }
-  public MaterialData GetMaterial() { return MaterialBuffer[MaterialIndex]; }
-};
-
-public struct DrawItem {
-  public StructuredBuffer<Vertex>.Handle Vertices;
-  public StructuredBuffer<CullData>.Handle ClusterCullData;
-  public StructuredBuffer<Cluster>.Handle Clusters;     // Parent cluster, bounds, vtx cnt and indices offset
-  public StructuredBuffer<uint>.Handle ClusterVertices; // Mesh indices
-  public StructuredBuffer<uint>.Handle ClusterTriangles;
-  public StructuredBuffer<ClodGroup>.Handle Groups;   // Group = tree depth + bounds
-  public StructuredBuffer<uint>.Handle ClusterRanges; // [Group] = cluster range
-
-  public uint MaterialIndex;
-  public uint TransformIndex;
-
-  public uint ArrayOffset;
-  public uint MeshletCount;
-  public uint PrefixOffset; // Offset into global draw array
-  uint padding1;
-
-  public float4x4 GetTransform() { return ModelTransforms[TransformIndex].ModelMatrix; }
-  public float4x4 GetNormalMatrix() { return ModelTransforms[TransformIndex].NormalMatrix; }
-  public MaterialData GetMaterial() { return MaterialBuffer[MaterialIndex]; }
-
+  public Material GetMaterial() { return Materials[MaterialIndex]; }
   public uint3 GetTriangle(uint index) {
     uint idx = ClusterTriangles[index];
     return uint3(idx & 0xFFU, (idx >> 8U) & 0xFFU, (idx >> 16U) & 0xFFU);
   }
 
   public uint GetVertex(uint index) { return ClusterVertices[index]; }
+};
+
+public struct DrawItem {
+  public uint MeshIndex;
+  public uint ClusterOffset;
+  public uint ClusterCount;
+  public uint PrefixOffset; // Offset into global draw array
 };
 
 public struct CullData {
@@ -215,6 +221,11 @@ public bool IsVisible(CullData cullData, uint transformIndex, CullMode cullmode)
   return true;
 }
 
+public struct NodeInfo {
+  public uint MeshIndex;
+  public uint NodeIndex;
+};
+
 #ifdef __DEBUG
 [[Flags]]
 public enum RenderError : uint32_t {
@@ -225,9 +236,9 @@ public enum RenderError : uint32_t {
 };
 
 public struct RenderDebugInfo {
-  public uint MeshletCount;
+  public uint ClusterCount;
   public uint ModelCount;
-  public uint MeshletsCulled;
+  public uint ClustersCulled;
   public uint ModelsCulled;
 
   uint3 padding;

@@ -136,14 +136,14 @@ if [ "$override" -eq 1 ] || [ ! -d "include/simdjson" ]; then
     rm "include/simdjson/singleheader.zip"
 fi
 
-URL="https://github.com/zeux/meshoptimizer/archive/v1.1.zip"
+URL="https://github.com/zeux/meshoptimizer/archive/v1.3.zip"
 if [ "$override" -eq 1 ] || [ ! -d "include/meshoptimizer" ]; then
     rm -rf include/meshoptimizer
     mkdir -p include/meshoptimizer
     curl -L "$URL" -o "include/meshoptimizer.zip"
     unzip -q "include/meshoptimizer.zip" -d "include/meshoptimizer/"
-    mv include/meshoptimizer/meshoptimizer-1.1/* include/meshoptimizer/
-    rm -rf include/meshoptimizer/meshoptimizer-1.1
+    mv include/meshoptimizer/meshoptimizer-1.3/* include/meshoptimizer/
+    rm -rf include/meshoptimizer/meshoptimizer-1.3
     rm include/meshoptimizer.zip
 fi
 

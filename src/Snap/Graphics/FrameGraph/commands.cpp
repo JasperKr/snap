@@ -106,17 +106,22 @@ void VCmdThreadInfo::AddCommand(uint16_t commandID) {
 auto DrawState::GetAccesses(std::unordered_map<VulkanResource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>, VulkanResourceHash<true>> &accesses) const
     -> void {
 
-  // TODO: This will break if we bind the same buffer twice
   for (const auto &bound : boundImages) {
-    accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    auto iter = accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    iter.first->second.first |= bound.access;
+    iter.first->second.second |= bound.pipelines;
   }
 
   for (const auto &bound : boundBuffers) {
-    accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    auto iter = accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    iter.first->second.first |= bound.access;
+    iter.first->second.second |= bound.pipelines;
   }
 
   for (const auto &bound : boundASs) {
-    accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    auto iter = accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    iter.first->second.first |= bound.access;
+    iter.first->second.second |= bound.pipelines;
   }
 
   for (const VkBuffer buffer : vertexBuffers) {

@@ -1016,26 +1016,6 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
       CHECK_RES(Engine::Renderer::RendererInstance.TransformAllocator.Allocate()) / Engine::Renderer::RendererInstance.TransformAllocator.itemSize;
   uint32_t meshIndex = CHECK_RES(Engine::Renderer::RendererInstance.MeshAllocator.Allocate()) / Engine::Renderer::RendererInstance.MeshAllocator.itemSize;
 
-  PrintInfo("Loading GLTF mesh: [{}, {}]; {}", transformIndex, meshIndex, info.Name);
-
-  std::vector<uint32_t> meshletTriangles;
-  meshletTriangles.reserve(info.MeshletTriangles.size() / 3);
-
-  for (int i = 0; i < info.MeshletTriangles.size(); i += 3) {
-    uint32_t idx0 = info.MeshletTriangles.at(i);
-    uint32_t idx1 = info.MeshletTriangles.at(i + 1);
-    uint32_t idx2 = info.MeshletTriangles.at(i + 2);
-
-    meshletTriangles.emplace_back(idx0 | (idx1 << 8U) | (idx2 << 16U));
-  }
-
-  std::vector<CullData> meshletCullData;
-  meshletCullData.reserve(info.Meshlets.size());
-
-  for (const auto &bounds : info.MeshletsBounds) {
-    meshletCullData.emplace_back(bounds);
-  }
-
   auto &localBounds = info.Parent.get_mut<Engine::LocalBounds>();
   localBounds.BoxBounds.Reset();
 
@@ -1061,6 +1041,7 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
   info.Parent.set<Engine::Geometry>(Engine::Geometry{
       .transformIndex = transformIndex,
       .meshIndex = meshIndex,
+      .lodBvhDepth = static_cast<uint32_t>(info.LodInfo.groups.back().depth),
       .meshInfo = meshInfo,
   });
 

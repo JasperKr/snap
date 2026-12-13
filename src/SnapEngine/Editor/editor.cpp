@@ -259,8 +259,8 @@ inline auto DrawRendererDebugInfo() -> Error {
   if (ImGui::Begin("Renderer debug info")) {
     auto &info = Renderer::RendererInstance.Geometry.DebugInfo;
 
-    ImGui::Text("Meshlets rendered: %u", info.MeshletCount);
-    ImGui::Text("Meshlets culled: %u", info.MeshletsCulled);
+    ImGui::Text("Clusters rendered: %u", info.ClusterCount);
+    ImGui::Text("Clusters culled: %u", info.ClustersCulled);
     ImGui::Text("Models rendered: %u", info.ModelCount);
     ImGui::Text("Models culled: %u", info.ModelsCulled);
 
@@ -662,6 +662,7 @@ auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
   ImGui::Checkbox("Draw Bounds", &DrawBoundingBox);
   ImGui::SameLine();
   ImGui::Checkbox("Draw Bounds Recursively", &DrawBoundsRecursively);
+  ImGui::DragFloat("LOD Threshold", &Renderer::RendererInstance.LodThreshold, 0.025F);
 
   ImGui::Separator();
   ImGui::Text("Entity Hierarchy:");

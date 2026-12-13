@@ -13,19 +13,22 @@ struct MeshStageOutput {
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
-  uint meshletIndex = payload.MeshletOffset[group];
-  uint meshIdx = payload.MeshIndices[group];
+  uint clusterOffset = payload.ClusterOffset[group];
+  uint renderInfoIndex = payload.RenderInfoIndices[group];
 
-  DrawItem item = DrawItems[meshIdx];
-  Cluster meshlet = item.Clusters[meshletIndex + item.ArrayOffset];
+  RenderInfo renderInfo = RenderInfos[renderInfoIndex];
+  Mesh mesh = Meshes[renderInfo.MeshIndex];
+  uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[renderInfo.GroupIndex]);
 
-  SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
+  Cluster cluster = mesh.Clusters[clusterOffset + range.x];
 
-  Transform transform = GetModelTransform(item.TransformIndex);
+  SetMeshOutputCounts(cluster.VertexCount, cluster.TriangleCount);
 
-  if (instance < meshlet.VertexCount) {
-    uint vertexIndex = item.ClusterVertices[instance + meshlet.VertexOffset];
-    Vertex vertex = item.Vertices[vertexIndex];
+  Transform transform = GetModelTransform(mesh.TransformIndex);
+
+  if (instance < cluster.VertexCount) {
+    uint vertexIndex = mesh.ClusterVertices[instance + cluster.VertexOffset];
+    Vertex vertex = mesh.Vertices[vertexIndex];
 
     MeshStageOutput outVtx;
 
@@ -34,8 +37,8 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     vertices[instance] = outVtx;
   }
 
-  if (instance < meshlet.TriangleCount) {
-    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset);
+  if (instance < cluster.TriangleCount) {
+    triangles[instance] = mesh.GetTriangle(instance + cluster.TriangleOffset);
   }
 }
 

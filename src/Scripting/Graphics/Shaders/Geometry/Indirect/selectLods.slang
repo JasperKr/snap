@@ -1,0 +1,91 @@
+import drawlists;
+import utils;
+import constants;
+import camera;
+import material;
+import Geometry.transform;
+
+uniform StructuredBuffer<uint>.Handle NodeCount;
+uniform StructuredBuffer<NodeInfo>.Handle NodeInfos;
+
+uniform RWStructuredBuffer<uint>.Handle NextNodeCount;
+uniform RWStructuredBuffer<NodeInfo>.Handle NextNodeInfos;
+
+uniform RWStructuredBuffer<uint>.Handle RenderInfoCount;
+uniform RWStructuredBuffer<RenderInfo>.Handle RenderInfos[9];
+
+uniform RWStructuredBuffer<uint>.Handle ClusterCount;
+
+uniform StructuredBuffer<Mesh>.Handle Meshes;
+uniform float Threshold;
+
+uint GetBufferIndex(AlphaMode alphaMode, CullMode cullMode) { return alphaMode * 3 + cullMode; }
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+[WaveSize(64)]
+void computeMain(uint invocation: SV_DispatchThreadID) {
+  if (invocation >= NodeCount[0]) {
+    return;
+  }
+
+  NodeInfo itemData = NodeInfos[invocation];
+
+  Mesh mesh = Meshes[itemData.MeshIndex];
+  float4x4 transform = mesh.GetTransform();
+
+  var node = mesh.Nodes[itemData.NodeIndex];
+  float3 worldPos = mul(float4(node.center, 1.0), transform).xyz;
+  float projectionError =
+      node.error / max(distance(worldPos, CameraData[0].Position) - node.radius, CameraData[0].Near) * abs(CameraData[0].ProjectionMatrix._m11 * 0.5f);
+
+  // The current node's error is too large,
+  // we should render any child clusters that are still detailed enough; cluster error <= threshold
+  // and queue all child nodes
+  if (node.group == -1) {
+    // if (projectionError > Threshold) {
+    uint count = WaveActiveSum(node.childCount);
+    uint idx = 0;
+
+    if (WaveIsFirstLane()) {
+      InterlockedAdd(NextNodeCount[0], count, idx);
+    }
+
+    uint sharedIdx = WaveReadLaneFirst(idx);
+    uint localIdx = WavePrefixSum(node.childCount);
+
+    for (uint i = 0; i < node.childCount; i++) {
+      NextNodeInfos[sharedIdx + localIdx + i] = NodeInfo(itemData.MeshIndex, node.childOffset + i);
+    }
+    // }
+  } else {
+    Material material = mesh.GetMaterial();
+    uint bufferIndex = GetBufferIndex(material.alphaMode, material.cullMode);
+
+    for (int i = 0; i < 9; i++) {
+      if (i == bufferIndex) {
+        uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[node.group]);
+
+        uint count = WaveActiveCountBits(range.y != 0);
+        uint idx = 0;
+
+        if (WaveIsFirstLane() && count != 0) {
+          InterlockedAdd(RenderInfoCount[bufferIndex], count, idx);
+        }
+
+        uint sharedIdx = WaveReadLaneFirst(idx);
+        uint localIdx = WavePrefixCountBits(range.y != 0);
+
+        if (range.y != 0) {
+          RenderInfos[bufferIndex][sharedIdx + localIdx] = RenderInfo(itemData.MeshIndex, node.group, range.y, 0);
+        }
+
+        count = WaveActiveSum(range.y);
+
+        if (WaveIsFirstLane()) {
+          InterlockedAdd(ClusterCount[bufferIndex], count);
+        }
+      }
+    }
+  }
+}

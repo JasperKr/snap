@@ -16,6 +16,7 @@
 #include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/window.hpp"
+#include "SDL3/SDL_hints.h"
 #include "SDL3/SDL_init.h"
 #include "SDL3/SDL_vulkan.h"
 
@@ -519,6 +520,13 @@ auto Initialize(GraphicsContext &context, Window::WindowContext &wcontext,
 
   PrintDebug("Initializing Volk...");
   CHECK_NEW_ERR(volkInitialize());
+
+  for (int i = 0; i < SDL_GetNumVideoDrivers(); i++) {
+    if (std::string(SDL_GetVideoDriver(i)) == "wayland") {
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "wayland", SDL_HINT_OVERRIDE);
+        break;
+    }
+}
 
   // Initialize SDL for Vulkan
   if (!SDL_Init(SDL_INIT_VIDEO)) {

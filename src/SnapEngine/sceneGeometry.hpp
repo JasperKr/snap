@@ -11,6 +11,7 @@
 #include "Modules/object.hpp"
 #include <array>
 #include <cstdint>
+#include <meshoptimizer/demo/clusterlod.h>
 #include <meshoptimizer/src/meshoptimizer.h>
 #include <vector>
 #include <vulkan/vulkan_core.h>
@@ -71,6 +72,18 @@ const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
         .format = VK_FORMAT_R32_UINT,
     },
     Graphics::BufferComponent{
+        .name = "Padding",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "RootNodeCount",
+        .format = VK_FORMAT_R32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "ClusterCount",
+        .format = VK_FORMAT_R32_UINT,
+    },
+    Graphics::BufferComponent{
         .name = "Bounds",
         .format = VK_FORMAT_R32G32B32A32_SFLOAT,
     },
@@ -90,9 +103,12 @@ struct GPUMesh {
   Math::Uvec2 ClusterTriangles{};
   Math::Uvec2 Groups{};        // Group = tree depth + bounds
   Math::Uvec2 ClusterRanges{}; // [Group] = cluster range
+  Math::Uvec2 Nodes{};         // Tree nodes
 
   uint32_t MaterialIndex{};
   uint32_t TransformIndex{};
+  uint32_t RootNodeCount{};
+  uint32_t ClusterCount{};
 
   Math::Vec4 Bounds; // sphere center + radius
 
@@ -166,6 +182,7 @@ struct MeshLODInfo {
   std::vector<MeshletCullData> culldata;
 
   std::vector<uint32_t> clusterRanges; // per group: (offset, count) into cluster_data
+  std::vector<clodNode> nodes;
 };
 
 auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<uint32_t> &indices) -> MeshLODInfo;
@@ -181,9 +198,9 @@ struct SceneGeometry {
   };
 
   struct RenderDebugInfo {
-    uint32_t MeshletCount;
+    uint32_t ClusterCount;
     uint32_t ModelCount;
-    uint32_t MeshletsCulled;
+    uint32_t ClustersCulled;
     uint32_t ModelsCulled;
 
     Math::Uvec3 padding;
@@ -193,10 +210,11 @@ struct SceneGeometry {
   };
 
   struct DrawBuffers {
-    std::array<Ref<Graphics::Buffer>, 9> DrawLists; // 9x draw lists
-    Ref<Graphics::Buffer> DrawIndices;              // 9 element uint buffer
-    Ref<Graphics::Buffer> MeshletCount;             // 9 element uint buffer
-    Ref<Graphics::Buffer> DrawCommands;             // 9x element command buffer
+    std::array<Ref<Graphics::Buffer>, 9> RenderInfo; // 9x draw lists
+    Ref<Graphics::Buffer> Counts;                    // 2 + 9 + 9 + 9 element count buffer: [node a, node b, 9x render info, 9x draw, 9x cluster count]
+    Ref<Graphics::Buffer> NodeInfoA;
+    Ref<Graphics::Buffer> NodeInfoB;
+    Ref<Graphics::Buffer> DrawCommands;
 #ifndef NDEBUG
     Ref<Graphics::Buffer> DebugInfo;
     std::vector<Ref<Graphics::BufferReadback>> debugInfoReadbacks;

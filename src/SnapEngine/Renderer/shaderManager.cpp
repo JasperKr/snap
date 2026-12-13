@@ -2,7 +2,6 @@
 #include "Graphics/graphics.hpp"
 #include "Graphics/shader.hpp"
 #include "Modules/Helpers/parallel.hpp"
-#include "Modules/Helpers/utils.hpp"
 #include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include <mutex>
@@ -55,6 +54,8 @@ const std::unordered_map<ShaderKey, ShaderConfiguration> ShaderConfigurations = 
     {ShaderKey::CullRough, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/cullRough.slang"}},
     {ShaderKey::Indirect, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/indirect.slang"}},
     {ShaderKey::PrefixSum, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/prefixSum.slang"}},
+    {ShaderKey::SelectLods, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/selectLods.slang"}},
+    {ShaderKey::LodsIndirect, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/selectLodsIndirect.slang"}},
 
     {ShaderKey::TAA, {.path = "Scripting/Graphics/Shaders/PostProcessing/taa.slang"}},
 };

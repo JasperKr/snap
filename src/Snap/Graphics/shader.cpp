@@ -557,6 +557,12 @@ StorageBuffer::StorageBuffer(const Ref<StructuredBuffer> &buffer, uint64_t acces
   type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 }
 
+StorageBuffer::StorageBuffer(const Ref<StructuredBuffer> &buffer, uint64_t access, uint64_t offset, uint64_t size) : offset(offset), size(size) {
+  resource = buffer->GetBuffer();
+  this->access = access;
+  type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+}
+
 UniformBuffer::UniformBuffer(const Ref<StructuredBuffer> &buffer) {
   resource = buffer->GetBuffer();
   access = VK_ACCESS_2_UNIFORM_READ_BIT;
@@ -671,7 +677,8 @@ auto Shader::Send(const GraphicsContext &context, const ResourceKey &key, const 
 
 auto Shader::Send(const GraphicsContext &context, const ResourceKey &key, const StorageBuffer &buffer) -> Error {
   ZoneScopedN("Shader::Send storage buffer");
-  VkDeviceSize address = CHECK_RES(buffer.resource->GetAddress(context, buffer.type, 0, buffer.resource->size));
+  VkDeviceSize address =
+      CHECK_RES(buffer.resource->GetAddress(context, buffer.type, buffer.offset, buffer.size == VK_WHOLE_SIZE ? buffer.resource->size : buffer.size));
 
   ERR_ASSERT(buffer.type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
   assert(DescriptorHeapManager::GetInstance().IsBufferOffsetValid(address));
@@ -679,7 +686,7 @@ auto Shader::Send(const GraphicsContext &context, const ResourceKey &key, const 
   ERR_ASSERT((buffer.resource->usage & VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT) != 0U);
 
   const ResolvedKey resolved = CHECK_RES(ResolveKey(key));
-  GetState().userBoundBuffers[resolved] = buffer;
+  GetState().userBoundBuffers[resolved] = buffer; // NOLINT (TODO: Some day track bound buffer ranges)
 
   return Send(resolved, address);
 }

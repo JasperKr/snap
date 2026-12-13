@@ -6,12 +6,14 @@ import Geometry.transform;
 import material;
 import meshletPayload;
 
-uniform StructuredBuffer<DrawItem>.Handle DrawItems;
-uniform StructuredBuffer<uint>.Handle DrawItemCount;
+uniform StructuredBuffer<RenderInfo>.Handle RenderInfos;
+uniform StructuredBuffer<uint>.Handle RenderInfoCount;
+uniform StructuredBuffer<Mesh>.Handle Meshes;
 uniform uint MaterialVariant;
+uniform float Threshold;
 
 uint SearchInvocation(uint target, out bool success) {
-  uint count = DrawItemCount[MaterialVariant];
+  uint count = RenderInfoCount[MaterialVariant];
 
   if (count == 0) {
     success = false;
@@ -26,11 +28,11 @@ uint SearchInvocation(uint target, out bool success) {
 
   while (low <= high && iter++ < MaxIterations) {
     int mid = ((high - low) / 2U) + low;
-    uint currentItem = DrawItems[mid].PrefixOffset;
+    uint currentItem = RenderInfos[mid].PrefixOffset;
     uint nextItem = uint.maxValue;
 
     if (mid < high)
-      nextItem = DrawItems[mid + 1].PrefixOffset;
+      nextItem = RenderInfos[mid + 1].PrefixOffset;
 
 #ifdef __DEBUG
     if (currentItem >= nextItem) {
@@ -74,7 +76,7 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
   bool visible = false;
 
   uint invocation = SearchInvocation(invocationID, success);
-  uint localMeshletIndex = 0;
+  uint localClusterIndex = 0;
 
 #ifdef __DEBUG
   uint meshletsVisible = 0;
@@ -82,32 +84,56 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
 #endif
 
   if (success) {
-    DrawItem drawItem = DrawItems[invocation];
+    RenderInfo renderInfo = RenderInfos[invocation];
 
-    localMeshletIndex = invocationID - drawItem.PrefixOffset;
+    if (renderInfo.GroupIndex == -1) {
+      return;
+    }
 
-    if (localMeshletIndex < drawItem.MeshletCount) {
-      CullData data = drawItem.ClusterCullData[localMeshletIndex];
-      MaterialData material = drawItem.GetMaterial();
+    Mesh mesh = Meshes[renderInfo.MeshIndex];
+    uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[renderInfo.GroupIndex]);
 
-      visible = IsVisible(data, drawItem.TransformIndex, material.cullMode);
+    localClusterIndex = invocationID - renderInfo.PrefixOffset;
+
+    CullData data = mesh.ClusterCullData[localClusterIndex + range.x];
+    Material material = mesh.GetMaterial();
+
+    float4x4 transform = mesh.GetTransform();
+
+    var group = mesh.Groups[renderInfo.GroupIndex];
+    float3 worldPos = mul(float4(group.center, 1.0), transform).xyz;
+    float projectionError =
+        group.error / max(distance(worldPos, CameraData[0].Position) - group.radius, CameraData[0].Near) * abs(CameraData[0].ProjectionMatrix._m11 * 0.5f);
+
+    bool doRender = projectionError > Threshold;
+    Cluster cluster = mesh.Clusters[localClusterIndex + range.x];
+    if (cluster.refined != -1) {
+      var nextGroup = mesh.Groups[cluster.refined];
+
+      worldPos = mul(float4(nextGroup.center, 1.0), transform).xyz;
+      float nextProjectionError = nextGroup.error / max(distance(worldPos, CameraData[0].Position) - nextGroup.radius, CameraData[0].Near) *
+                                  abs(CameraData[0].ProjectionMatrix._m11 * 0.5f);
+      doRender = doRender && nextProjectionError <= Threshold;
+    }
+
+    if (doRender || true)
+      visible = IsVisible(data, mesh.TransformIndex, material.cullMode);
 
 #ifdef __DEBUG
-      if (visible) {
-        meshletsVisible = 1;
-      } else {
-        meshletsCulled = 1;
-      }
-#endif
+    if (visible) {
+      meshletsVisible = 1;
+    } else {
+      meshletsCulled = 1;
     }
+#endif
   }
 
   uint count = WaveActiveCountBits(visible);
   uint offset = WavePrefixCountBits(visible);
 
   if (visible) {
-    output.MeshIndices[offset] = invocation;
-    output.MeshletOffset[offset] = uint16_t(localMeshletIndex);
+    output.RenderInfoIndices[offset] = invocation;
+    output.ClusterOffset[offset] = uint16_t(localClusterIndex);
   }
 
 #ifdef __DEBUG
@@ -117,11 +143,11 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
 
   if (WaveIsFirstLane()) {
 #ifdef __DEBUG
-    InterlockedAdd(DebugOutput[0].MeshletCount, totalVisible);
-    InterlockedAdd(DebugOutput[0].MeshletsCulled, totalCulled);
+    InterlockedAdd(DebugOutput[0].ClusterCount, totalVisible);
+    InterlockedAdd(DebugOutput[0].ClustersCulled, totalCulled);
 #endif
 
-    output.MeshletCount = count;
+    output.ClusterCount = count;
     DispatchMesh(count, 1, 1, output);
   }
 }

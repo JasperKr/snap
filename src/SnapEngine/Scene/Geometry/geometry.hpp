@@ -3,7 +3,7 @@
 #include "Modules/object.hpp"
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
-#include "renderer.hpp"
+#include "sceneGeometry.hpp"
 #include <cstdint>
 #include <flecs.h>
 #include <lua.hpp>
@@ -17,6 +17,7 @@ struct Geometry { // NOLINT
 
   uint32_t transformIndex = UINT32_MAX;
   uint32_t meshIndex = UINT32_MAX;
+  uint32_t lodBvhDepth = 0;
 
   Renderer::GPUMesh meshInfo;
 

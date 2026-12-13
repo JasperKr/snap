@@ -15,13 +15,13 @@ import random;
 struct MeshStageOutput {
   float4 sv_position : SV_Position;
   float3 normal : NORMAL;
-  uint meshIndex : MESHIDX;
+  uint materialIndex : MATIDX;
   float4 tangent : TANGENT;
   float2 tex_coord : TEXCOORDS;
   float4 color : COLOR;
   float4 currentClip : CURRENT_CLIP;
   float4 previousClip : PREV_CLIP;
-  // uint meshletIndex : MESHLETIDX;
+  // uint clusterOffset : CLUSTERIDX;
 };
 
 [shader("mesh")]
@@ -29,19 +29,22 @@ struct MeshStageOutput {
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
-  uint meshletIndex = payload.MeshletOffset[group];
-  uint meshIdx = payload.MeshIndices[group];
+  uint clusterOffset = payload.ClusterOffset[group];
+  uint renderInfoIndex = payload.RenderInfoIndices[group];
 
-  DrawItem item = DrawItems[meshIdx];
-  Cluster meshlet = item.Clusters[meshletIndex + item.ArrayOffset];
+  RenderInfo renderInfo = RenderInfos[renderInfoIndex];
+  Mesh mesh = Meshes[renderInfo.MeshIndex];
+  uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[renderInfo.GroupIndex]);
 
-  SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
+  Cluster cluster = mesh.Clusters[clusterOffset + range.x];
 
-  Transform transform = GetModelTransform(item.TransformIndex);
+  SetMeshOutputCounts(cluster.VertexCount, cluster.TriangleCount);
 
-  if (instance < meshlet.VertexCount) {
-    uint vertexIndex = item.ClusterVertices[instance + meshlet.VertexOffset];
-    Vertex vertex = item.Vertices[vertexIndex];
+  Transform transform = GetModelTransform(mesh.TransformIndex);
+
+  if (instance < cluster.VertexCount) {
+    uint vertexIndex = mesh.ClusterVertices[instance + cluster.VertexOffset];
+    Vertex vertex = mesh.Vertices[vertexIndex];
 
     MeshStageOutput outVtx;
 
@@ -59,14 +62,14 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     outVtx.tangent.xyz = normalize(mul(NormalMatrix, outVtx.tangent.xyz));
 
     outVtx.color = vertex.GetColor();
-    outVtx.meshIndex = meshIdx;
-    // outVtx.meshletIndex = meshletIndex;
+    outVtx.materialIndex = mesh.MaterialIndex;
+    // outVtx.clusterOffset = clusterOffset;
 
     vertices[instance] = outVtx;
   }
 
-  if (instance < meshlet.TriangleCount) {
-    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset);
+  if (instance < cluster.TriangleCount) {
+    triangles[instance] = mesh.GetTriangle(instance + cluster.TriangleOffset);
   }
 }
 
@@ -88,35 +91,35 @@ FragmentOutput fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontF
     tangent = -tangent;
   }
 
-  MaterialData matData = DrawItems[input.meshIndex].GetMaterial();
-  float4 texColor = matData.AlbedoOrDefault(input.tex_coord);
+  Material material = Materials[input.materialIndex];
+  float4 texColor = material.AlbedoOrDefault(input.tex_coord);
 
-  float3 albedo = texColor.rgb * matData.albedoFactor.rgb;
+  float3 albedo = texColor.rgb * material.albedoFactor.rgb;
 
-  // uint colorRngState = input.meshletIndex;
+  // uint colorRngState = input.clusterOffset;
   // albedo.r = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
   // albedo.g = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
   // albedo.b = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);
 
-  float2 metallicRoughness = matData.MetallicRoughnessOrDefault(input.tex_coord);
+  float2 metallicRoughness = material.MetallicRoughnessOrDefault(input.tex_coord);
 
-  float3 normalMap = normalize(matData.NormalOrDefault(input.tex_coord) * 2.0f - 1.0f);
+  float3 normalMap = normalize(material.NormalOrDefault(input.tex_coord) * 2.0f - 1.0f);
 
   float3 bitangent = cross(normal, tangent.xyz) * tangent.w;
   float3x3 TBN = float3x3(tangent.xyz, bitangent, normal);
   TBN = transpose(TBN);
   normal = mul(TBN, normalMap);
 
-  float3 emissiveSample = matData.EmissiveOrDefault(input.tex_coord);
-  float reflectanceSample = matData.ReflectanceOrDefault(input.tex_coord);
+  float3 emissiveSample = material.EmissiveOrDefault(input.tex_coord);
+  float reflectanceSample = material.ReflectanceOrDefault(input.tex_coord);
 
-  float metallic = metallicRoughness.x * matData.metallicFactor;
-  float perceptualRoughness = metallicRoughness.y * matData.roughnessFactor;
-  float reflectance = reflectanceSample * matData.reflectanceFactor;
+  float metallic = metallicRoughness.x * material.metallicFactor;
+  float perceptualRoughness = metallicRoughness.y * material.roughnessFactor;
+  float reflectance = reflectanceSample * material.reflectanceFactor;
 
-  MaterialChannel material = MaterialChannel(metallic, perceptualRoughness, reflectance, 1.0F);
+  MaterialChannel packedMaterial = MaterialChannel(metallic, perceptualRoughness, reflectance, 1.0F);
 
-  float3 emissive = emissiveSample * matData.emissiveFactor;
+  float3 emissive = emissiveSample * material.emissiveFactor;
 
   float2 currentNDC = input.currentClip.xy / input.currentClip.w;
   float2 previousNDC = input.previousClip.xy / input.previousClip.w;
@@ -131,5 +134,6 @@ FragmentOutput fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontF
     motion = float2(0.0f);
   }
 
-  return FragmentOutput(float4(albedo, 0.0), float4(normalize(normal) * 0.5 + 0.5, 0.0), material.packed, float4(emissive, 1.0), PackMotionVector(motion));
+  return FragmentOutput(float4(albedo, 0.0), float4(normalize(normal) * 0.5 + 0.5, 0.0), packedMaterial.packed, float4(emissive, 1.0),
+                        PackMotionVector(motion));
 }

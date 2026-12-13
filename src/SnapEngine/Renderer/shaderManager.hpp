@@ -44,6 +44,8 @@ enum class ShaderKey : uint8_t {
   CullRough,
   Indirect,
   PrefixSum,
+  SelectLods,
+  LodsIndirect,
 
   TAA,
 };

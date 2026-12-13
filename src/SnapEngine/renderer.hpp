@@ -198,7 +198,7 @@ struct Renderer {
   Graphics::GapAllocator TransformAllocator{128, sizeof(Math::Matrix4x4) * 2};
   Ref<Graphics::StructuredBuffer> ModelTransformsBuffer;
 
-  Graphics::GapAllocator MeshAllocator{112, 112}; // the stride of GPUMesh with std430
+  Graphics::GapAllocator MeshAllocator{128, 128}; // the stride of GPUMesh with std430
   Ref<Graphics::StructuredBuffer> MeshBuffer;
 
   Ref<Graphics::StructuredBuffer> LightProbeBuffer;
@@ -222,6 +222,7 @@ struct Renderer {
   Graphics::BLASPool BLASPool;
 
   SceneGeometry Geometry;
+  float LodThreshold = 0.0;
 
   auto InitializeMaterialBuffer(const Graphics::GraphicsContext &context, size_t initialSize) -> Error;
   auto InitializeLightBuffers(const Graphics::GraphicsContext &context) -> Error;

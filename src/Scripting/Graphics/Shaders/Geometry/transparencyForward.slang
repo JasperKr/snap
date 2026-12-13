@@ -16,7 +16,7 @@ uniform uint FrameRandomState;
 struct MeshStageOutput {
   float4 sv_position : SV_Position;
   float3 worldPos : WORLDPOSITION;
-  uint meshIndex : MESHIDX;
+  uint materialIndex : MATIDX;
   float3 normal : NORMAL;
   float4 tangent : TANGENT;
   float2 tex_coord : TEXCOORDS;
@@ -28,23 +28,26 @@ struct MeshStageOutput {
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
-  if (group >= payload.MeshletCount) {
+  if (group >= payload.ClusterCount) {
     return;
   }
 
-  uint meshletIndex = payload.MeshletOffset[group];
-  uint meshIdx = payload.MeshIndices[group];
+  uint clusterOffset = payload.ClusterOffset[group];
+  uint renderInfoIndex = payload.RenderInfoIndices[group];
 
-  DrawItem item = DrawItems[meshIdx];
-  Cluster meshlet = item.Clusters[meshletIndex + item.ArrayOffset];
+  RenderInfo renderInfo = RenderInfos[renderInfoIndex];
+  Mesh mesh = Meshes[renderInfo.MeshIndex];
+  uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[renderInfo.GroupIndex]);
 
-  SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
+  Cluster cluster = mesh.Clusters[clusterOffset + range.x];
 
-  Transform transform = GetModelTransform(item.TransformIndex);
+  SetMeshOutputCounts(cluster.VertexCount, cluster.TriangleCount);
 
-  if (instance < meshlet.VertexCount) {
-    uint vertexIndex = item.ClusterVertices[instance + meshlet.VertexOffset];
-    Vertex vertex = item.Vertices[vertexIndex];
+  Transform transform = GetModelTransform(mesh.TransformIndex);
+
+  if (instance < cluster.VertexCount) {
+    uint vertexIndex = mesh.ClusterVertices[instance + cluster.VertexOffset];
+    Vertex vertex = mesh.Vertices[vertexIndex];
 
     MeshStageOutput outVtx;
 
@@ -62,13 +65,13 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     outVtx.tangent.w = tangent.w;
 
     outVtx.color = vertex.GetColor();
-    outVtx.meshIndex = meshIdx;
+    outVtx.materialIndex = mesh.MaterialIndex;
 
     vertices[instance] = outVtx;
   }
 
-  if (instance < meshlet.TriangleCount) {
-    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset);
+  if (instance < cluster.TriangleCount) {
+    triangles[instance] = mesh.GetTriangle(instance + cluster.TriangleOffset);
   }
 }
 
@@ -82,28 +85,26 @@ float4 fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontFace) {
     tangent.xyz = -tangent.xyz;
   }
 
-  DrawItem item = DrawItems[input.meshIndex];
+  Material material = Materials[input.materialIndex];
+  float4 texColor = material.AlbedoOrDefault(input.tex_coord);
 
-  MaterialData matData = item.GetMaterial();
-  float4 texColor = matData.AlbedoOrDefault(input.tex_coord);
-
-  float alpha = texColor.a * matData.albedoFactor.a;
-  float3 albedo = texColor.rgb * matData.albedoFactor.rgb;
-  float2 metallicRoughness = matData.MetallicRoughnessOrDefault(input.tex_coord);
-  float3 normalMap = normalize(matData.NormalOrDefault(input.tex_coord) * 2.0f - 1.0f);
+  float alpha = texColor.a * material.albedoFactor.a;
+  float3 albedo = texColor.rgb * material.albedoFactor.rgb;
+  float2 metallicRoughness = material.MetallicRoughnessOrDefault(input.tex_coord);
+  float3 normalMap = normalize(material.NormalOrDefault(input.tex_coord) * 2.0f - 1.0f);
 
   float3 bitangent = cross(normal, tangent.xyz) * tangent.w;
   float3x3 TBN = float3x3(tangent.xyz, bitangent, normal);
   TBN = transpose(TBN);
   normal = mul(TBN, normalMap);
 
-  float3 emissiveSample = matData.EmissiveOrDefault(input.tex_coord);
-  float reflectanceSample = matData.ReflectanceOrDefault(input.tex_coord);
+  float3 emissiveSample = material.EmissiveOrDefault(input.tex_coord);
+  float reflectanceSample = material.ReflectanceOrDefault(input.tex_coord);
 
-  float metallic = metallicRoughness.x * matData.metallicFactor;
-  float perceptualRoughness = metallicRoughness.y * matData.roughnessFactor;
-  float reflectance = reflectanceSample * matData.reflectanceFactor;
-  float3 emissive = emissiveSample * matData.emissiveFactor;
+  float metallic = metallicRoughness.x * material.metallicFactor;
+  float perceptualRoughness = metallicRoughness.y * material.roughnessFactor;
+  float reflectance = reflectanceSample * material.reflectanceFactor;
+  float3 emissive = emissiveSample * material.emissiveFactor;
 
   Pixel pixel;
   pixel.Normal = normal;

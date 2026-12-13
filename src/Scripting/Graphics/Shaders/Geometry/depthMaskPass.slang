@@ -8,7 +8,7 @@ import Indirect.meshletPayload;
 struct MeshStageOutput {
   float4 sv_position : SV_Position;
   float2 tex_coord : TEXCOORDS;
-  uint meshIndex : MESHIDX;
+  uint materialIndex : MATIDX;
 };
 
 [shader("mesh")]
@@ -16,45 +16,48 @@ struct MeshStageOutput {
 [outputtopology("triangle")]
 void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payload TaskPayload payload, out vertices MeshStageOutput vertices[64],
               out indices uint3 triangles[126]) {
-  uint meshletIndex = payload.MeshletOffset[group];
-  uint meshIdx = payload.MeshIndices[group];
+  uint clusterOffset = payload.ClusterOffset[group];
+  uint renderInfoIndex = payload.RenderInfoIndices[group];
 
-  DrawItem item = DrawItems[meshIdx];
-  Cluster meshlet = item.Clusters[meshletIndex + item.ArrayOffset];
+  RenderInfo renderInfo = RenderInfos[renderInfoIndex];
+  Mesh mesh = Meshes[renderInfo.MeshIndex];
+  uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[renderInfo.GroupIndex]);
 
-  SetMeshOutputCounts(meshlet.VertexCount, meshlet.TriangleCount);
+  Cluster cluster = mesh.Clusters[clusterOffset + range.x];
 
-  Transform transform = GetModelTransform(item.TransformIndex);
+  SetMeshOutputCounts(cluster.VertexCount, cluster.TriangleCount);
 
-  if (instance < meshlet.VertexCount) {
-    uint vertexIndex = item.ClusterVertices[instance + meshlet.VertexOffset];
-    Vertex vertex = item.Vertices[vertexIndex];
+  Transform transform = GetModelTransform(mesh.TransformIndex);
+
+  if (instance < cluster.VertexCount) {
+    uint vertexIndex = mesh.ClusterVertices[instance + cluster.VertexOffset];
+    Vertex vertex = mesh.Vertices[vertexIndex];
 
     MeshStageOutput outVtx;
 
     float4 worldPos = mul(float4(vertex.Position, 1.0), transform.ModelMatrix);
     outVtx.sv_position = mul(CameraData[0].ViewProjectionMatrix, worldPos);
     outVtx.tex_coord = vertex.TexCoords;
-    outVtx.meshIndex = meshIdx;
+    outVtx.materialIndex = mesh.MaterialIndex;
 
     vertices[instance] = outVtx;
   }
 
-  if (instance < meshlet.TriangleCount) {
-    triangles[instance] = item.GetTriangle(instance + meshlet.TriangleOffset);
+  if (instance < cluster.TriangleCount) {
+    triangles[instance] = mesh.GetTriangle(instance + cluster.TriangleOffset);
   }
 }
 
 [shader("fragment")]
 void fragmentMain(MeshStageOutput input) {
-  MaterialData matData = DrawItems[input.meshIndex].GetMaterial();
-  float4 texColor = matData.AlbedoOrDefault(input.tex_coord);
+  Material material = Materials[input.materialIndex];
+  float4 texColor = material.AlbedoOrDefault(input.tex_coord);
 
-  float alpha = texColor.a * matData.albedoFactor.a;
+  float alpha = texColor.a * material.albedoFactor.a;
 
   // No need to check if material is alpha masked
   // Since this shader is only used for alpha masked materials
-  if (alpha <= matData.alphaCutoff) {
+  if (alpha <= material.alphaCutoff) {
     discard;
   }
 }

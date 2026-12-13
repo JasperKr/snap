@@ -13,7 +13,7 @@ public enum CullMode : uint {
   All = 3,
 };
 
-public struct MaterialData {
+public struct Material {
   public float4 albedoFactor;
 
   public float roughnessFactor;
@@ -50,4 +50,4 @@ public struct MaterialData {
   public float3 EmissiveOrDefault(float2 uv) { return HasEmissiveTexture() ? EmissiveTexture.Sample(uv).rgb : float3(1.0); }
 };
 
-public uniform StructuredBuffer<MaterialData>.Handle MaterialBuffer;
+public uniform StructuredBuffer<Material>.Handle Materials;

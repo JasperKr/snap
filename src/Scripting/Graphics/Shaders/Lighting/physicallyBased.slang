@@ -36,6 +36,9 @@ public float3 IsotropicLobe(float roughness, float3 F0, float NoV, float NoL, fl
 public float3 DiffuseLobe(float3 diffuse) { return diffuse * INV_PI; }
 
 public float3 ComputeFresnel0(float3 albedo, float metallic, float reflectance) {
+  // Reflectance under 0.35 is kinda invalid, see: https://google.github.io/filament/Materials.md.html#materialmodels/litmodel/reflectance
+  // So we remap 0 -> 0.35, and keep 1 -> 1
+  reflectance = lerp(0.35, 1.0, reflectance);
   float r = 0.16 * reflectance * reflectance;
 
   return lerp(float3(r, r, r), albedo, metallic);

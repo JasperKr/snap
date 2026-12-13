@@ -9,20 +9,19 @@ struct VkDrawMeshTasksIndirectCommandEXT {
 };
 
 uniform RWStructuredBuffer<VkDrawMeshTasksIndirectCommandEXT>.Handle DrawInfo;
-uniform StructuredBuffer<uint>.Handle MeshletCount;
-uniform StructuredBuffer<uint>.Handle DrawCount;
+uniform StructuredBuffer<uint>.Handle ClusterCount;
+uniform StructuredBuffer<uint>.Handle RenderInfoCount;
 
 [shader("compute")]
 [numthreads(DrawLayers * PipelineStateCount * 2, 1, 1)]
 void computeMain(uint invocationID: SV_DispatchThreadID) {
-  uint drawCount = 0;
+  uint count = 0;
 
   if (invocationID < 9)
-    drawCount = MeshletCount[invocationID];
+    count = ClusterCount[invocationID];
   else
-    drawCount = DrawCount[invocationID - 9];
+    count = RenderInfoCount[invocationID - 9];
 
-  uint dispatchCount = (drawCount + 63) / 64;
-
+  uint dispatchCount = (count + 63) / 64;
   DrawInfo[invocationID] = VkDrawMeshTasksIndirectCommandEXT(dispatchCount, 1, 1);
 }

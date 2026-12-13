@@ -95,6 +95,9 @@ struct DynamicUniformBuffer : BoundShaderResource<Buffer> {
 };
 
 struct StorageBuffer : BoundShaderResource<Buffer> {
+  uint64_t offset = 0;
+  uint64_t size = VK_WHOLE_SIZE;
+
   enum StorageRW : uint64_t {
     read = VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
     write = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
@@ -107,7 +110,14 @@ struct StorageBuffer : BoundShaderResource<Buffer> {
     type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
   }
 
+  StorageBuffer(const Ref<Buffer> &buffer, uint64_t access, uint64_t offset, uint64_t size) : offset(offset), size(size) {
+    resource = buffer;
+    this->access = access;
+    type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+  }
+
   StorageBuffer(const Ref<StructuredBuffer> &buffer, uint64_t access);
+  StorageBuffer(const Ref<StructuredBuffer> &buffer, uint64_t access, uint64_t offset, uint64_t size);
 };
 
 //NOLINTEND(hicpp-explicit-conversions)
