@@ -73,15 +73,15 @@ public struct Mesh {
   public StructuredBuffer<uint>.Handle ClusterVertices; // Mesh indices
 
   public StructuredBuffer<uint>.Handle ClusterTriangles;
-  public StructuredBuffer<ClodGroup>.Handle Groups;   // Group = tree depth + bounds
-  public StructuredBuffer<uint>.Handle ClusterRanges; // [Group] = cluster range
-  public StructuredBuffer<ClodNode>.Handle Nodes;     // Tree nodes
+  public StructuredBuffer<ClodGroup>.Handle Groups;    // Group = tree depth + bounds
+  public StructuredBuffer<uint2>.Handle ClusterRanges; // [Group] = cluster range
+  public StructuredBuffer<ClodNode>.Handle Nodes;      // Tree nodes
 
   public uint MaterialIndex;
   public uint TransformIndex;
 
   public uint RootNodeCount;
-  public uint ClusterCount;
+  uint padding;
 
   public float4 Bounds;
 
@@ -168,13 +168,6 @@ public struct Mesh {
   public uint GetVertex(uint index) { return ClusterVertices[index]; }
 };
 
-public struct DrawItem {
-  public uint MeshIndex;
-  public uint ClusterOffset;
-  public uint ClusterCount;
-  public uint PrefixOffset; // Offset into global draw array
-};
-
 public struct CullData {
   public float3 BoundingSpherePosition;
   public float BoundingSphereRadius;
@@ -233,6 +226,7 @@ public enum RenderError : uint32_t {
   Invalid_Binary_Search_Not_Found,
   Invalid_Binary_Search_Iteration_Limit,
   Invalid_Prefix_Sum,
+  Invalid_Item_To_Prefix_Sum,
 };
 
 public struct RenderDebugInfo {

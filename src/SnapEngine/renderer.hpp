@@ -222,7 +222,7 @@ struct Renderer {
   Graphics::BLASPool BLASPool;
 
   SceneGeometry Geometry;
-  float LodThreshold = 0.0;
+  float LodThreshold = 0.00001;
 
   auto InitializeMaterialBuffer(const Graphics::GraphicsContext &context, size_t initialSize) -> Error;
   auto InitializeLightBuffers(const Graphics::GraphicsContext &context) -> Error;

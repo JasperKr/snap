@@ -1,4 +1,5 @@
 #include "editor.hpp"
+#include "Editor/graphicsDebugTools.hpp"
 #include "Editor/gui.hpp"
 #include "Editor/icons.hpp"
 #include "Editor/lineDrawer.hpp"
@@ -293,6 +294,7 @@ inline auto DrawRendererDebugInfo() -> Error {
         {"Invalid binary search - not found", RenderError::Invalid_Binary_Search_Not_Found},
         {"Invalid binary search - iteration limit", RenderError::Invalid_Binary_Search_Iteration_Limit},
         {"Invalid prefix sum", RenderError::Invalid_Prefix_Sum},
+        {"Invalid item to prefix sum", RenderError::Invalid_Item_To_Prefix_Sum},
     }};
 
     if ((uint32_t)info.ErrorCode != 0) {
@@ -570,6 +572,8 @@ auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera, const
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
+  // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().DrawGUI(*Graphics::GetCurrentGraphicsContext()));
+
   if (ImGui::GetTextLineHeightWithSpacing() == 0) {
     return {};
   }

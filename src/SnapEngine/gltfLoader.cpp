@@ -89,14 +89,13 @@ inline auto GetUniqueName(const char *baseName) -> std::string { return GetUniqu
 
 struct MeshLoadInfo {
   std::vector<VertexData> Vertices;
-  std::vector<uint8_t> Indices;
+  std::vector<uint32_t> Indices;
 
   std::vector<meshopt_Meshlet> Meshlets;
   std::vector<meshopt_Bounds> MeshletsBounds;
   std::vector<uint32_t> MeshletVertices;
   std::vector<uint8_t> MeshletTriangles;
 
-  VkIndexType IndexType;
   std::string Name;
   flecs::entity Parent;
   fastgltf::OptionalWithFlagValue<unsigned long> MaterialIndex;
@@ -616,7 +615,7 @@ inline auto TriangleTangent(Math::Vec3 vert0, Math::Vec3 vert1, Math::Vec3 vert2
 
 struct MikkUserData {
   uint8_t *vertexData;
-  const uint8_t *indexData;
+  const uint32_t *indexData;
   size_t vertexStride;
   size_t vertexCount;
   size_t indexCount;
@@ -624,35 +623,15 @@ struct MikkUserData {
   size_t normalOffset;
   size_t texcoordOffset;
   size_t tangentOffset;
-  VkIndexType indexType;
 };
 
-static auto ResolveVertexIndex(const MikkUserData &data, int faceIndex, int vertIndex) -> size_t {
-  const size_t linearIndex = (static_cast<size_t>(faceIndex) * 3) + static_cast<size_t>(vertIndex);
+static auto ResolveVertexIndex(const MikkUserData &data, uint32_t faceIndex, uint32_t vertIndex) -> uint32_t {
+  const size_t linearIndex = (faceIndex * 3) + vertIndex;
   if (data.indexData == nullptr || data.indexCount == 0) {
     return linearIndex;
   }
 
-  switch (data.indexType) {
-  case VK_INDEX_TYPE_UINT8_EXT:
-    return static_cast<size_t>(data.indexData[linearIndex]); // NOLINT
-  case VK_INDEX_TYPE_UINT16: {
-    uint16_t value = 0;
-    memcpy(&value,
-           data.indexData + (linearIndex * sizeof(uint16_t)), // NOLINT
-           sizeof(uint16_t));
-    return static_cast<size_t>(value);
-  }
-  case VK_INDEX_TYPE_UINT32: {
-    uint32_t value = 0;
-    memcpy(&value,
-           data.indexData + (linearIndex * sizeof(uint32_t)), // NOLINT
-           sizeof(uint32_t));
-    return static_cast<size_t>(value);
-  }
-  default:
-    return linearIndex;
-  }
+  return data.indexData[linearIndex]; // NOLINT
 }
 
 struct Attribute {
@@ -662,12 +641,14 @@ struct Attribute {
 };
 
 static const auto attributes = std::array<Attribute, 5>{
-    Attribute{.name = "POSITION", .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = 0}, Attribute{.name = "NORMAL", .format = VK_FORMAT_R32_UINT, .offset = 12},
-    Attribute{.name = "TEXCOORD_0", .format = VK_FORMAT_R32G32_SFLOAT, .offset = 16}, Attribute{.name = "TANGENT", .format = VK_FORMAT_R32_UINT, .offset = 24},
-    Attribute{.name = "COLOR_0", .format = VK_FORMAT_R32_UINT, .offset = 28},
+    Attribute{.name = "POSITION", .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(VertexData, position)},
+    Attribute{.name = "NORMAL", .format = VK_FORMAT_R32_UINT, .offset = offsetof(VertexData, normal)},
+    Attribute{.name = "TEXCOORD_0", .format = VK_FORMAT_R32G32_SFLOAT, .offset = offsetof(VertexData, texcoord)},
+    Attribute{.name = "TANGENT", .format = VK_FORMAT_R32_UINT, .offset = offsetof(VertexData, tangent)},
+    Attribute{.name = "COLOR_0", .format = VK_FORMAT_R32_UINT, .offset = offsetof(VertexData, color)},
 };
 
-inline auto GenerateVertexTangents(std::vector<VertexData> &existingData, const std::vector<uint8_t> &indices, VkIndexType indexType) -> void {
+inline auto GenerateVertexTangents(std::vector<VertexData> &existingData, const std::vector<uint32_t> &indices) -> void {
   ZoneScoped;
 
   if (existingData.empty()) {
@@ -679,34 +660,15 @@ inline auto GenerateVertexTangents(std::vector<VertexData> &existingData, const 
     return;
   }
 
-  size_t indexCount = 0;
-  if (!indices.empty()) {
-    switch (indexType) {
-    case VK_INDEX_TYPE_UINT8_EXT:
-      indexCount = indices.size();
-      break;
-    case VK_INDEX_TYPE_UINT16:
-      indexCount = indices.size() / sizeof(uint16_t);
-      break;
-    case VK_INDEX_TYPE_UINT32:
-      indexCount = indices.size() / sizeof(uint32_t);
-      break;
-    default:
-      indexCount = 0;
-      break;
-    }
-  }
-
   MikkUserData userData{.vertexData = reinterpret_cast<uint8_t *>(existingData.data()), // NOLINT
                         .indexData = indices.empty() ? nullptr : indices.data(),
                         .vertexStride = sizeof(VertexData),
                         .vertexCount = vertexCount,
-                        .indexCount = indexCount,
+                        .indexCount = indices.size(),
                         .positionOffset = attributes.at(0).offset,
                         .normalOffset = attributes.at(1).offset,
                         .texcoordOffset = attributes.at(2).offset,
-                        .tangentOffset = attributes.at(3).offset,
-                        .indexType = indexType};
+                        .tangentOffset = attributes.at(3).offset};
 
   SMikkTSpaceInterface mikkInterface{};
   SMikkTSpaceContext mikkContext{};
@@ -777,7 +739,7 @@ inline auto GenerateVertexTangents(std::vector<VertexData> &existingData, const 
 
 // NOLINTNEXTLINE
 inline auto FillVertexDataDefaults(const fastgltf::Asset &asset, const fastgltf::Primitive &primitive, std::vector<VertexData> &existingData,
-                                   const std::vector<uint8_t> &indices, VkIndexType indexType) -> void {
+                                   const std::vector<uint32_t> &indices) -> void {
 
   // Check for missing attributes and fill with defaults if needed.
   for (const auto &component : attributes) {
@@ -802,13 +764,12 @@ inline auto FillVertexDataDefaults(const fastgltf::Asset &asset, const fastgltf:
 
     if (component.name == "TANGENT") {
       // Generate tangents if missing.
-      GenerateVertexTangents(existingData, indices, indexType);
+      GenerateVertexTangents(existingData, indices);
     }
   }
 }
 
-inline auto // NOLINTNEXTLINE
-LoadVertexData(const fastgltf::Asset &asset, const fastgltf::Primitive &primitive, const std::vector<uint8_t> &indices, VkIndexType indexType)
+inline auto LoadVertexData(const fastgltf::Asset &asset, const fastgltf::Primitive &primitive, const std::vector<uint32_t> &indices)
     -> Result<std::vector<VertexData>> {
   ZoneScoped;
 
@@ -923,14 +884,14 @@ LoadVertexData(const fastgltf::Asset &asset, const fastgltf::Primitive &primitiv
     }
   }
 
-  FillVertexDataDefaults(asset, primitive, result, indices, indexType);
+  FillVertexDataDefaults(asset, primitive, result, indices);
 
   return result;
 }
 
-inline auto LoadIndexData(const fastgltf::Asset &asset, const fastgltf::Primitive &primitive) -> Result<std::vector<uint8_t>> {
+inline auto LoadIndexData(const fastgltf::Asset &asset, const fastgltf::Primitive &primitive, std::vector<uint32_t> &output) -> Error {
   if (!primitive.indicesAccessor.has_value()) {
-    return std::vector<uint8_t>{};
+    return {};
   }
 
   const auto &accessor = asset.accessors.at(primitive.indicesAccessor.value());
@@ -943,11 +904,34 @@ inline auto LoadIndexData(const fastgltf::Asset &asset, const fastgltf::Primitiv
   auto componentSize = fastgltf::getComponentByteSize(accessor.componentType);
   auto finalOffset = accessor.byteOffset;
   auto finalLength = accessor.count * componentSize;
+  output.resize(accessor.count);
 
-  // NOLINTNEXTLINE
-  return std::vector<uint8_t>(span.data() + finalOffset,
-                              span.data() + finalOffset + // NOLINT
-                                  finalLength);
+  switch (componentSize) {
+  case 1: {
+    for (int i = 0; i < accessor.count; i++) {
+      output.at(i) = span[i];
+    }
+
+    break;
+  }
+  case 2: {
+    auto span16 = std::span<uint16_t>(reinterpret_cast<uint16_t *>(span.data()), accessor.count); // NOLINT
+    for (int i = 0; i < accessor.count; i++) {
+      output.at(i) = span16[i];
+    }
+
+    break;
+  }
+  case 4: {
+    memcpy(output.data(), span.data() + finalOffset, finalLength); // NOLINT
+
+    break;
+  }
+  default:
+    return Error::Createf("Invalid indices buffer of component size: {}", componentSize);
+  }
+
+  return {};
 }
 
 template <typename IndexT> void OptimizeMesh(std::span<IndexT> indices, std::vector<VertexData> &vertices, size_t vertexCount) {
@@ -975,37 +959,12 @@ auto GetInterleavedStride(const Graphics::VertexFormat &format) -> size_t {
   return stride;
 }
 
-inline auto OptimiseMesh(MeshLoadInfo &info) {
+inline auto LoadMeshClusters(MeshLoadInfo &info) {
   ZoneScoped;
 
   std::vector<uint32_t> indices;
 
-  switch (info.IndexType) {
-  case VK_INDEX_TYPE_UINT32: {
-    indices.resize(info.Indices.size() / sizeof(uint32_t));
-    memcpy(indices.data(), info.Indices.data(), info.Indices.size());
-    break;
-  }
-  case VK_INDEX_TYPE_UINT16: {
-    indices.resize(info.Indices.size() / sizeof(uint16_t));
-    auto *data = reinterpret_cast<uint16_t *>(info.Indices.data()); // NOLINT
-    for (int i = 0; i < info.Indices.size() / sizeof(uint16_t); i++) {
-      indices[i] = data[i]; // NOLINT
-    }
-    break;
-  }
-  case VK_INDEX_TYPE_UINT8: {
-    indices.resize(info.Indices.size());
-    for (int i = 0; i < info.Indices.size(); i++) {
-      indices[i] = info.Indices.at(i);
-    }
-    break;
-  }
-  default:
-    assert(false);
-  };
-
-  info.LodInfo = Engine::Renderer::BuildContinuousLods(info.Vertices, indices);
+  info.LodInfo = Engine::Renderer::BuildContinuousLods(info.Vertices, info.Indices);
 }
 
 inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *world, MeshLoadInfo &info, const fastgltf::Asset &asset,
@@ -1054,31 +1013,11 @@ struct MeshVertexDataLoadInfo {
 };
 
 inline auto LoadMeshVertexData(MeshVertexDataLoadInfo &info, MeshLoadInfo &output) -> Error {
-  output.Indices = CHECK_RES(LoadIndexData(*info.Asset, *info.Primitive));
-  output.IndexType = VK_INDEX_TYPE_MAX_ENUM;
-  if (!output.Indices.empty()) {
-    const auto &accessor = info.Asset->accessors.at(info.Primitive->indicesAccessor.value());
-    switch (accessor.componentType) {
-    case fastgltf::ComponentType::UnsignedByte:
-      output.IndexType = VK_INDEX_TYPE_UINT8_EXT;
-      break;
-    case fastgltf::ComponentType::UnsignedShort:
-      output.IndexType = VK_INDEX_TYPE_UINT16;
-      break;
-    case fastgltf::ComponentType::UnsignedInt:
-      output.IndexType = VK_INDEX_TYPE_UINT32;
-      break;
-    default:
-      return Error::Create("Unsupported index component type.");
-    }
-  }
+  CHECK_ERR(LoadIndexData(*info.Asset, *info.Primitive, output.Indices));
+  output.Vertices = CHECK_RES(LoadVertexData(*info.Asset, *info.Primitive, output.Indices));
 
-  output.Vertices = CHECK_RES(LoadVertexData(*info.Asset, *info.Primitive, output.Indices, output.IndexType));
   if (output.Indices.empty()) {
-    std::vector<uint32_t> indices;
-    std::ranges::iota(indices, output.Vertices.size());
-    output.IndexType = VK_INDEX_TYPE_UINT32;
-    output.Indices = std::vector<uint8_t>(indices.data(), indices.data() + (indices.size() * sizeof(uint32_t))); // NOLINT
+    std::ranges::iota(output.Indices, output.Vertices.size());
   }
 
   return {};
@@ -1114,7 +1053,7 @@ LoadNode(flecs::world *world, Graphics::GraphicsContext &context, const fastgltf
   }
 
   if (isNode) {
-    auto node = world->entity(gltfNode.name.c_str());
+    auto node = world->entity(GetUniqueName(gltfNode.name.c_str()).c_str());
     node.add<Engine::Node>();
     node.add<Engine::Transform>();
     node.add<Engine::Userdata>();
@@ -1291,9 +1230,9 @@ auto LoadGltfModel(Graphics::GraphicsContext &context, const std::string &path, 
       loadError = error;
     }
 
-    PrintInfo("Optimising mesh: {}", infoPair.second.Name);
+    PrintInfo("Clusterizing mesh: {}", infoPair.second.Name);
 
-    OptimiseMesh(infoPair.second);
+    LoadMeshClusters(infoPair.second);
   });
 
   PrintInfo("Done!");

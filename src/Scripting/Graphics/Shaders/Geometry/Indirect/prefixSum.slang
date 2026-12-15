@@ -24,7 +24,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
 
 #ifdef __DEBUG
     if (item.ClusterCount == 0) {
-      InterlockedOr(DebugOutput[0].ErrorCode, (uint)RenderError::Invalid_Prefix_Sum);
+      InterlockedOr(DebugOutput[0].ErrorCode, (uint)RenderError::Invalid_Item_To_Prefix_Sum);
     }
 #endif
 

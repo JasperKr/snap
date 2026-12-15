@@ -31,7 +31,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
 
   int lodIndex = mesh.CalculateLODIndex(viewPos);
 
-  bool visible = true; //lodIndex >= 0;
+  bool visible = lodIndex >= 0;
 
   if (visible) {
     uint count = WaveActiveSum(mesh.RootNodeCount);
@@ -45,7 +45,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
     uint localIdx = WavePrefixSum(mesh.RootNodeCount);
 
     for (int i = 0; i < mesh.RootNodeCount; i++) {
-      NodeInfos[sharedIdx + localIdx] = { invocation, i };
+      NodeInfos[sharedIdx + localIdx + i] = { invocation, i };
     }
 
 #ifdef __DEBUG

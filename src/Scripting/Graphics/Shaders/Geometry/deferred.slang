@@ -34,7 +34,7 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
 
   RenderInfo renderInfo = RenderInfos[renderInfoIndex];
   Mesh mesh = Meshes[renderInfo.MeshIndex];
-  uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[renderInfo.GroupIndex]);
+  uint2 range = mesh.ClusterRanges[renderInfo.GroupIndex];
 
   Cluster cluster = mesh.Clusters[clusterOffset + range.x];
 
@@ -49,6 +49,7 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     MeshStageOutput outVtx;
 
     float4 worldPos = mul(float4(vertex.Position, 1.0), transform.ModelMatrix);
+
     outVtx.sv_position = mul(CameraData[0].ViewProjectionMatrix, worldPos);
     outVtx.currentClip = outVtx.sv_position;
     outVtx.previousClip = mul(CameraData[1].ViewProjectionMatrix, worldPos);
@@ -94,7 +95,7 @@ FragmentOutput fragmentMain(MeshStageOutput input, bool isFrontFace: SV_IsFrontF
   Material material = Materials[input.materialIndex];
   float4 texColor = material.AlbedoOrDefault(input.tex_coord);
 
-  float3 albedo = texColor.rgb * material.albedoFactor.rgb;
+  float3 albedo = input.color.rgb * texColor.rgb * material.albedoFactor.rgb;
 
   // uint colorRngState = input.clusterOffset;
   // albedo.r = 0.2 + 0.6 * RandomNormalDistributionValue(colorRngState);

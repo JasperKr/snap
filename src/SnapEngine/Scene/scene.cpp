@@ -1,5 +1,6 @@
 #include "scene.hpp"
 #include "Editor/editor.hpp"
+#include "Editor/graphicsDebugTools.hpp"
 #include "Graphics/buffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/draw.hpp"
@@ -17,6 +18,7 @@
 #include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/bindings.hpp"
+#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/reflectBindings.hpp"
@@ -63,6 +65,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <flecs.h>
+#include <format>
 #include <imgui.h>
 #include <lua.hpp>
 #include <public/tracy/Tracy.hpp>
@@ -204,6 +207,35 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   CHECK_ERR(UniformWriter::Send(selectLods, "Threshold", renderer.LodThreshold));
 
+  VkMemoryBarrier2 memoryBarrier{
+      .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+      .pNext = nullptr,
+      .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT_KHR | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+      .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+      .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT_KHR | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+      .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+  };
+
+  VkDependencyInfo info{
+      .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+      .pNext = nullptr,
+      .memoryBarrierCount = 1,
+      .pMemoryBarriers = &memoryBarrier,
+  };
+
+  // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
+  //     context, "Node info", geometryBuffers.NodeInfoA,
+  //     [](const uint8_t *data, uint64_t size) -> std::string {
+  //       auto const *arr = reinterpret_cast<std::pair<uint32_t, uint32_t> const *>(data); // NOLINT
+  //       std::string str;
+
+  //       for (int i = 0; i < 9; i++) {
+  //         str = std::format("{}Mesh: {}, Node: {}\n", str, arr[i].first, arr[i].second); // NOLINT
+  //       }
+  //       return str;
+  //     },
+  //     0, sizeof(uint32_t) * 2 * 9));
+
   for (uint32_t i = 0; i <= lodTreeUpperBound; i++) {
     auto range = Ranges.at(i & 1U);
     auto &buffer = NodeBuffers.at(i & 1U);
@@ -213,10 +245,19 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
     RenderState::SetShader(lodsIndirect);
 
+    // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
+    //     context, "Node count", geometryBuffers.Counts,
+    //     [](const uint8_t *data, uint64_t size) -> std::string {
+    //       return std::format("Count: {}", *reinterpret_cast<uint32_t const *>(data)); // NOLINT
+    //     },
+    //     range.x, range.y));
+
     CHECK_ERR(lodsIndirect->Send(context, "NodeCount", {geometryBuffers.Counts, StorageBuffer::read, range.x, range.y}));
     //9 for final draws, 9 for prefix sums, 1 for lod selection loop
     CHECK_ERR(lodsIndirect->Send(context, "DispatchInfo", {geometryBuffers.DrawCommands, StorageBuffer::write, SelectLodCmdRange.x, SelectLodCmdRange.y}));
     CHECK_ERR(Dispatch(context, {1, 1, 1}));
+
+    CHECK_ERR(GetVirtualCommandBuffer()->PipelineBarrier2(&info));
 
     CHECK_ERR(selectLods->Send(context, "NodeCount", {geometryBuffers.Counts, StorageBuffer::read, range.x, range.y}));
     CHECK_ERR(selectLods->Send(context, "NodeInfos", {buffer, StorageBuffer::read}));
@@ -228,6 +269,8 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
     RenderState::SetShader(selectLods);
     CHECK_ERR(DispatchIndirect(context, geometryBuffers.DrawCommands, 16 * 18));
+
+    CHECK_ERR(GetVirtualCommandBuffer()->PipelineBarrier2(&info));
   }
 
   RenderState::PopDebugMarker();

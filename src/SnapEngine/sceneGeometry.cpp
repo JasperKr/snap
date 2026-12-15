@@ -21,7 +21,7 @@ namespace Engine::Renderer {
 auto Renderer::SceneGeometry::Initialize(const Graphics::GraphicsContext &context) -> Error {
   for (auto &RenderInfo : DrawBuffers.RenderInfo) {
     Graphics::BufferCreationInfo renderInfosInfo = {
-        .size = MaxDrawsPerPass * sizeof(uint32_t) * 4,
+        .size = MaxDrawsPerPass * sizeof(uint32_t) * 4 * 32,
         .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
         .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         .stagingBuffer = false,
@@ -33,7 +33,7 @@ auto Renderer::SceneGeometry::Initialize(const Graphics::GraphicsContext &contex
   }
 
   Graphics::BufferCreationInfo nodeInfoInfo = {
-      .size = MaxDrawsPerPass * sizeof(uint32_t) * 2,
+      .size = MaxDrawsPerPass * sizeof(uint32_t) * 2 * 32,
       .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
@@ -120,7 +120,7 @@ auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
 
   // If raytracing: config = clodDefaultConfigRT(config.max_triangles);
 
-  const std::array<float, 1> attribute_weights = {0.5F};
+  const std::array<float, 1> attribute_weights = {1.0F};
 
   clodMesh mesh = {};
   mesh.indices = indices.data();
@@ -128,21 +128,17 @@ auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
   mesh.vertex_count = vertices.size();
   mesh.vertex_positions = &vertices[0].position[0];
   mesh.vertex_positions_stride = sizeof(VertexData);
-  mesh.vertex_attributes = reinterpret_cast<const float *>(&vertices[0].texcoord); // NOLINT ===> TODO: Is this fine?
+  mesh.vertex_attributes = reinterpret_cast<float const *>(&vertices[0].normal); // NOLINT
   mesh.vertex_attributes_stride = sizeof(VertexData);
   mesh.attribute_weights = attribute_weights.data();
   mesh.attribute_count = attribute_weights.size();
-  mesh.attribute_protect_mask = (1U << 0U) | (1U << 1U);
+  mesh.attribute_protect_mask = (1U << 1U) | (1U << 2U);
 
   MeshLODInfo output{};
   std::vector<clodGroup> groups;
 
   clodBuild(config, mesh, [&](clodGroup group, const clodCluster *clusters, size_t cluster_count) -> int32_t {
-    assert(cluster_count != 0U);
-    assert(output.clusters.size() <= 0xFFFFU);
-    assert(cluster_count <= 0xFFFFU);
-
-    output.clusterRanges.emplace_back(output.clusters.size() | (cluster_count << 16U));
+    output.clusterRanges.emplace_back(output.clusters.size(), cluster_count);
 
     for (size_t i = 0; i < cluster_count; ++i) {
       const clodCluster &cluster = clusters[i]; // NOLINT
@@ -177,7 +173,7 @@ auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
       output.culldata.emplace_back(meshopt_computeMeshletBounds(meshletVertices.data(), meshletTriangleIndices.data(), cluster.index_count / 3,
                                                                 &vertices[0].position[0], vertices.size(), sizeof(VertexData)));
 
-      gpuCluster.VertexCount = unique;
+      gpuCluster.VertexCount = meshletVertices.size();
       gpuCluster.VertexOffset = output.clusterVertices.size();
 
       gpuCluster.TriangleCount = meshletTriangles.size();
@@ -203,7 +199,7 @@ auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
 
   assert(output.culldata.size() != 0);
 
-  size_t node_width = 8;
+  size_t node_width = 28;
   size_t levels = groups.back().depth + 1; // groups are generated in order of increasing depth
 
   output.nodes.resize(clodBuildHierarchyBound(groups.size(), node_width, levels));
@@ -243,8 +239,8 @@ auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
   //   int refined = 0;
 
   //   if (node.group != -1) {
-  //     clusterCount = output.clusterRanges[node.group] >> 16U;
-  //     refined = output.clusters[(output.clusterRanges[node.group] & 0xFFFFU)].refined;
+  //     clusterCount = output.clusterRanges[node.group].second;
+  //     refined = output.clusters[output.clusterRanges[node.group].first].refined;
   //   }
 
   //   stream << std::format("\"{}\" [label=\"Node #{} (group: {}, {} clusters, refined: {}, error: {})\"]\n", idx, idx, node.group, clusterCount, refined,
@@ -264,7 +260,7 @@ auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
   // static std::atomic<int> count;
   // int treeIdx = count.fetch_add(1);
 
-  // auto err = (Filesystem::WriteFile(std::format("Tree_{}", treeIdx), stream.str()));
+  // auto err = (Filesystem::WriteFile(std::format("Tree_{}.dot", treeIdx), stream.str()));
 
   return output;
 }
@@ -278,7 +274,7 @@ auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const
   spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * lodInfo.clusterVertices.size()), 16);
   spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * lodInfo.clusterTriangles.size()), 16);
   spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(GPUClodGroup) * lodInfo.groups.size()), 16);
-  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * lodInfo.clusterRanges.size()), 16); // 16-bit offset, 16-bit count
+  spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(uint32_t) * 2 * lodInfo.clusterRanges.size()), 16);
   spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(clodNode) * lodInfo.nodes.size()), 16);
 
   ERR_ASSERT(vertices.size() != 0);
@@ -369,7 +365,7 @@ auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const
   meshInfo.Groups = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
   relativeOffset = Utils::AlignUp(relativeOffset + size, 16);
 
-  size = sizeof(uint32_t) * lodInfo.clusterRanges.size();
+  size = sizeof(uint32_t) * 2 * lodInfo.clusterRanges.size();
   memcpy(OpaqueData.data() + relativeOffset, lodInfo.clusterRanges.data(), size); // NOLINT
   meshInfo.ClusterRanges = Math::Uvec2(CHECK_RES(buffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, offset + relativeOffset, size)));
   relativeOffset = Utils::AlignUp(relativeOffset + size, 16);

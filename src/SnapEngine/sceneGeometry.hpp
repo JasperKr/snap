@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <meshoptimizer/demo/clusterlod.h>
 #include <meshoptimizer/src/meshoptimizer.h>
+#include <utility>
 #include <vector>
 #include <vulkan/vulkan_core.h>
 
@@ -181,7 +182,7 @@ struct MeshLODInfo {
   std::vector<uint32_t> clusterTriangles;
   std::vector<MeshletCullData> culldata;
 
-  std::vector<uint32_t> clusterRanges; // per group: (offset, count) into cluster_data
+  std::vector<std::pair<uint32_t, uint32_t>> clusterRanges; // per group: (offset, count) into cluster_data
   std::vector<clodNode> nodes;
 };
 
@@ -195,6 +196,7 @@ struct SceneGeometry {
     Invalid_Binary_Search_Not_Found = 1,
     Invalid_Binary_Search_Iteration_Limit = 2,
     Invalid_Prefix_Sum = 4,
+    Invalid_Item_To_Prefix_Sum = 8,
   };
 
   struct RenderDebugInfo {

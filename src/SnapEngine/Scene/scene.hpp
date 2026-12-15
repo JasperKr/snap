@@ -32,17 +32,6 @@ namespace Engine {
 
 static const Type SceneType = Type("Scene");
 
-struct DrawItem {
-  flecs::entity geom_entity;
-  struct Geometry geometry;
-  Renderer::Material const *material{};
-  uint32_t transformIndex{};
-
-  uint64_t primaryKey{};
-  uint64_t secondaryKey{};
-  uint64_t tertiaryKey{};
-};
-
 struct Scene : Object {
   flecs::world world;
   std::vector<flecs::system> preRender;

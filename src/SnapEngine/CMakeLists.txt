@@ -19,6 +19,7 @@ add_library(SnapEngine
   Editor/lineDrawer.cpp
   Editor/primitiveDrawer.cpp
   Editor/editor.cpp
+  Editor/graphicsDebugTools.cpp
 
   Scene/scene.cpp
   Scene/project.cpp

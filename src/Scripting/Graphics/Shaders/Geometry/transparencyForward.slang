@@ -37,7 +37,7 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
 
   RenderInfo renderInfo = RenderInfos[renderInfoIndex];
   Mesh mesh = Meshes[renderInfo.MeshIndex];
-  uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[renderInfo.GroupIndex]);
+  uint2 range = mesh.ClusterRanges[renderInfo.GroupIndex];
 
   Cluster cluster = mesh.Clusters[clusterOffset + range.x];
 
@@ -52,6 +52,7 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
     MeshStageOutput outVtx;
 
     float4 worldPos = mul(float4(vertex.Position, 1.0), transform.ModelMatrix);
+
     outVtx.worldPos = worldPos.xyz;
     outVtx.sv_position = mul(CameraData[0].ViewProjectionMatrix, worldPos);
 

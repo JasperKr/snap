@@ -25,7 +25,7 @@ SnapEngine.keybindings.addBinding({
 -- MARK: Editor camera
 
 SnapEngine.keybindings.addAction("move editor camera left", function()
-  local speed = snap.timer.getDelta() * 10
+  local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local leftX, leftY, leftZ = SnapEngine.editor.camera:getRight()
   leftX, leftY, leftZ = -leftX, -leftY, -leftZ
@@ -34,7 +34,7 @@ SnapEngine.keybindings.addAction("move editor camera left", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera right", function()
-  local speed = snap.timer.getDelta() * 10
+  local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local rightX, rightY, rightZ = SnapEngine.editor.camera:getRight()
   local x, y, z = SnapEngine.editor.camera:getPosition()
@@ -42,7 +42,7 @@ SnapEngine.keybindings.addAction("move editor camera right", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera forward", function()
-  local speed = snap.timer.getDelta() * 10
+  local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local forwardX, forwardY, forwardZ = SnapEngine.editor.camera:getForward()
   local x, y, z = SnapEngine.editor.camera:getPosition()
@@ -50,7 +50,7 @@ SnapEngine.keybindings.addAction("move editor camera forward", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera backward", function()
-  local speed = snap.timer.getDelta() * 10
+  local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local backX, backY, backZ = SnapEngine.editor.camera:getForward()
   backX, backY, backZ = -backX, -backY, -backZ
@@ -59,7 +59,7 @@ SnapEngine.keybindings.addAction("move editor camera backward", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera up", function()
-  local speed = snap.timer.getDelta() * 10
+  local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local upX, upY, upZ = SnapEngine.editor.camera:getUp()
   local x, y, z = SnapEngine.editor.camera:getPosition()
@@ -67,7 +67,7 @@ SnapEngine.keybindings.addAction("move editor camera up", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera down", function()
-  local speed = snap.timer.getDelta() * 10
+  local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local downX, downY, downZ = SnapEngine.editor.camera:getUp()
   downX, downY, downZ = -downX, -downY, -downZ

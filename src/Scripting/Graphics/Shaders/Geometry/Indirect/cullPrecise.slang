@@ -91,7 +91,7 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
     }
 
     Mesh mesh = Meshes[renderInfo.MeshIndex];
-    uint2 range = __unpackUint2x16ToUint32(mesh.ClusterRanges[renderInfo.GroupIndex]);
+    uint2 range = mesh.ClusterRanges[renderInfo.GroupIndex];
 
     localClusterIndex = invocationID - renderInfo.PrefixOffset;
 
@@ -116,7 +116,7 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
       doRender = doRender && nextProjectionError <= Threshold;
     }
 
-    if (doRender || true)
+    if (doRender)
       visible = IsVisible(data, mesh.TransformIndex, material.cullMode);
 
 #ifdef __DEBUG

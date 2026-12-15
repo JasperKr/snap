@@ -37,6 +37,7 @@ camera:setPersistentTextureSettings({
 
 SnapEngine.editor = {
   camera = camera,
+  cameraSpeed = 10,
 }
 
 snap.editor.setCamera(camera)
@@ -233,8 +234,8 @@ local startupSequence = {
     scene:setEnvironment(env)
   end,
   function()
-    snap.scene.loadModel(scene, "Assets/Terrain/Bistro/bistro.gltf")
-    -- snap.scene.loadModel(scene, "Assets/Terrain/sponza.glb")
+    -- snap.scene.loadModel(scene, "Assets/Terrain/Bistro/bistro.gltf")
+    snap.scene.loadModel(scene, "Assets/Terrain/sponza.glb")
     -- snap.scene.loadModel(scene, "Assets/Terrain/main_sponza/NewSponza_Main_glTF_003.gltf")
     -- scene:newVolume("Test volume 1"):setPosition(0, 0, 0);
   end,

@@ -107,19 +107,19 @@ auto DrawState::GetAccesses(std::unordered_map<VulkanResource, std::pair<VkAcces
     -> void {
 
   for (const auto &bound : boundImages) {
-    auto iter = accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    auto iter = accesses.try_emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
     iter.first->second.first |= bound.access;
     iter.first->second.second |= bound.pipelines;
   }
 
   for (const auto &bound : boundBuffers) {
-    auto iter = accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    auto iter = accesses.try_emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
     iter.first->second.first |= bound.access;
     iter.first->second.second |= bound.pipelines;
   }
 
   for (const auto &bound : boundASs) {
-    auto iter = accesses.emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
+    auto iter = accesses.try_emplace(bound.resource, std::pair<VkAccessFlags2, VkPipelineStageFlags2>{bound.access, bound.pipelines});
     iter.first->second.first |= bound.access;
     iter.first->second.second |= bound.pipelines;
   }
