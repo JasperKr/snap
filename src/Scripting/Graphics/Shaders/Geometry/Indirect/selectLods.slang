@@ -42,8 +42,8 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   // The current node's error is too large,
   // we should render any child clusters that are still detailed enough; cluster error <= threshold
   // and queue all child nodes
-  if (node.group == -1) {
-    if (projectionError > Threshold) {
+  if (projectionError > Threshold) {
+    if (node.group == -1) {
       uint count = WaveActiveSum(node.childCount);
       uint idx = 0;
 
@@ -57,30 +57,30 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
       for (uint i = 0; i < node.childCount; i++) {
         NextNodeInfos[sharedIdx + localIdx + i] = NodeInfo(itemData.MeshIndex, node.childOffset + i);
       }
-    }
-  } else {
-    Material material = mesh.GetMaterial();
-    uint bufferIndex = GetBufferIndex(material.alphaMode, material.cullMode);
+    } else {
+      Material material = mesh.GetMaterial();
+      uint bufferIndex = GetBufferIndex(material.alphaMode, material.cullMode);
 
-    for (int i = 0; i < 6; i++) {
-      if (i == bufferIndex) {
-        uint2 range = mesh.ClusterRanges[node.group];
-        if (range.y != 0) {
-          uint count = WaveActiveCountBits(true);
-          uint idx = 0;
+      for (int i = 0; i < 6; i++) {
+        if (i == bufferIndex) {
+          uint2 range = mesh.ClusterRanges[node.group];
+          if (range.y != 0) {
+            uint count = WaveActiveCountBits(true);
+            uint idx = 0;
 
-          if (WaveIsFirstLane()) {
-            InterlockedAdd(RenderInfoCount[bufferIndex], count, idx);
-          }
+            if (WaveIsFirstLane()) {
+              InterlockedAdd(RenderInfoCount[bufferIndex], count, idx);
+            }
 
-          uint sharedIdx = WaveReadLaneFirst(idx);
-          uint localIdx = WavePrefixCountBits(true);
+            uint sharedIdx = WaveReadLaneFirst(idx);
+            uint localIdx = WavePrefixCountBits(true);
 
-          RenderInfos[bufferIndex][sharedIdx + localIdx] = RenderInfo(itemData.MeshIndex, node.group, range.y, 0);
+            RenderInfos[bufferIndex][sharedIdx + localIdx] = RenderInfo(itemData.MeshIndex, node.group, range.y, 0);
 
-          count = WaveActiveSum(range.y);
-          if (WaveIsFirstLane()) {
-            InterlockedAdd(ClusterCount[bufferIndex], count);
+            count = WaveActiveSum(range.y);
+            if (WaveIsFirstLane()) {
+              InterlockedAdd(ClusterCount[bufferIndex], count);
+            }
           }
         }
       }

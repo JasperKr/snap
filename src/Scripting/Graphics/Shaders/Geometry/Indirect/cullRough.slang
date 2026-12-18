@@ -29,7 +29,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   float4x4 transform = mesh.GetTransform();
   float3 viewPos = CameraData[0].WorldToView(mesh.Bounds.xyz);
 
-  bool visible = true; //mesh.CalculateScreenSpaceArea(viewPos) > 0.0f;
+  bool visible = mesh.CalculateScreenSpaceArea(viewPos) > 0.0f;
 
   if (visible) {
     uint count = WaveActiveSum(mesh.RootNodeCount);
