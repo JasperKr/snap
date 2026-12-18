@@ -19,7 +19,6 @@ std::condition_variable CreatedCV;
 // NOLINTEND
 
 const std::unordered_map<ShaderKey, ShaderConfiguration> ShaderConfigurations = {
-    {ShaderKey::DepthPrepass, {.path = "Scripting/Graphics/Shaders/Geometry/depthPrepass.slang"}},
     {ShaderKey::DepthMaskPass, {.path = "Scripting/Graphics/Shaders/Geometry/depthMaskPass.slang"}},
     {ShaderKey::Deferred, {.path = "Scripting/Graphics/Shaders/Geometry/deferred.slang"}},
     {ShaderKey::SimpleLighting, {.path = "Scripting/Graphics/Shaders/Lighting/simple.slang"}},

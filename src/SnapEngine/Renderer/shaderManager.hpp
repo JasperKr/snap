@@ -9,7 +9,6 @@
 namespace Engine::Renderer {
 
 enum class ShaderKey : uint8_t {
-  DepthPrepass,
   DepthMaskPass,
   Deferred,
   SimpleLighting,

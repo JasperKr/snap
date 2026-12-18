@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Graphics/bvh.hpp"
 #include "Modules/object.hpp"
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
@@ -17,6 +18,7 @@ struct Geometry { // NOLINT
 
   uint32_t transformIndex = UINT32_MAX;
   uint32_t meshIndex = UINT32_MAX;
+  Ref<Graphics::BLAS> blas;
   uint32_t lodBvhDepth = 0;
 
   Renderer::GPUMesh meshInfo;

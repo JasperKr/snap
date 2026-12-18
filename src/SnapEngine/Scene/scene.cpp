@@ -102,7 +102,7 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   RenderState::PushDebugMarker("Clear frame data");
   auto &geometryBuffers = renderer.Geometry.DrawBuffers;
-  CHECK_ERR(geometryBuffers.Counts->Clear(context, 0, 0, 29 * sizeof(uint32_t)));
+  CHECK_ERR(geometryBuffers.Counts->Clear(context, 0));
 
   RenderState::PopDebugMarker();
 
@@ -156,18 +156,16 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   RenderState::PushDebugMarker("Cull meshes");
 
-  //  [0 - 3] [4 - 7] [8 - 43]        [44 - 79] [80 - 83]
-  // [node a, node b, 9x render info, 9x draw,  9x cluster count]
+  // [node a, node b, 6x render info, 6x cluster count]
   Math::Uvec2 NodeARange = {0, 4};
   Math::Uvec2 NodeBRange = {4, 4};
-  Math::Uvec2 RenderInfoRange = {8, 4 * 9};
-  Math::Uvec2 DrawCountRange = {8 + (4 * 9), 4 * 9};
-  Math::Uvec2 ClusterCntRange = {8 + ((4 * 9) * 2), 4 * 9};
+  Math::Uvec2 RenderInfoRange = {8, 4 * 6};
+  Math::Uvec2 ClusterCntRange = {8 + (4 * 6), 4 * 6};
 
-  // 9 for final draws, 9 for prefix sums, 1 for lod selection loop
-  Math::Uvec2 DrawCmdRange = {0, 4 * 4 * 9};
-  Math::Uvec2 PrefixSumCmdRange = {4 * 4 * 9, 4 * 4 * 9};
-  Math::Uvec2 SelectLodCmdRange = {4 * 4 * 9 * 2, 4 * 4};
+  // 6 for final draws, 6 for prefix sums, 1 for lod selection loop
+  Math::Uvec2 DrawCmdRange = {0, 16 * 6};
+  Math::Uvec2 PrefixSumCmdRange = {16 * 6, 16 * 6};
+  Math::Uvec2 SelectLodCmdRange = {16 * 6 * 2, 16};
 
   CHECK_ERR(cullRough->Send(context, "NodeCount", {geometryBuffers.Counts, StorageBuffer::readwrite, NodeARange.x, NodeARange.y}));
   CHECK_ERR(cullRough->Send(context, "NodeInfos", {geometryBuffers.NodeInfoA, StorageBuffer::readwrite}));
@@ -194,7 +192,7 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   ERR_ASSERT(lodTreeUpperBound < 32);
 
-  for (uint32_t i = 0; i < 9; i++) {
+  for (uint32_t i = 0; i < 6; i++) {
     CHECK_ERR(selectLods->Send(context, KeyElement{"RenderInfos", i}, {geometryBuffers.RenderInfo.at(i), StorageBuffer::readwrite}));
   }
 
@@ -206,6 +204,32 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   CHECK_ERR(selectLods->Send(context, "ClusterCount", {geometryBuffers.Counts, StorageBuffer::readwrite, ClusterCntRange.x, ClusterCntRange.y}));
 
   CHECK_ERR(UniformWriter::Send(selectLods, "Threshold", renderer.LodThreshold));
+
+  // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
+  //     context, "Node info", geometryBuffers.NodeInfoA,
+  //     [](const uint8_t *data, uint64_t size) -> std::string {
+  //       auto const *arr = reinterpret_cast<std::pair<uint32_t, uint32_t> const *>(data); // NOLINT
+  //       std::string str;
+
+  //       for (int i = 0; i < 6; i++) {
+  //         str = std::format("{}Mesh: {}, Node: {}\n", str, arr[i].first, arr[i].second); // NOLINT
+  //       }
+  //       return str;
+  //     },
+  //     0, sizeof(uint32_t) * 2 * 6));
+
+  // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
+  //     context, "Counts", geometryBuffers.Counts,
+  //     [](const uint8_t *data, uint64_t size) -> std::string {
+  //       auto const *arr = reinterpret_cast<uint32_t const *>(data); // NOLINT
+  //       std::string str;
+
+  //       for (int i = 0; i < 6; i++) {
+  //         str = std::format("{}Count: {}\n", str, arr[i]); // NOLINT
+  //       }
+  //       return str;
+  //     },
+  //     0, sizeof(uint32_t) * 6));
 
   VkMemoryBarrier2 memoryBarrier{
       .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
@@ -222,19 +246,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
       .memoryBarrierCount = 1,
       .pMemoryBarriers = &memoryBarrier,
   };
-
-  // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
-  //     context, "Node info", geometryBuffers.NodeInfoA,
-  //     [](const uint8_t *data, uint64_t size) -> std::string {
-  //       auto const *arr = reinterpret_cast<std::pair<uint32_t, uint32_t> const *>(data); // NOLINT
-  //       std::string str;
-
-  //       for (int i = 0; i < 9; i++) {
-  //         str = std::format("{}Mesh: {}, Node: {}\n", str, arr[i].first, arr[i].second); // NOLINT
-  //       }
-  //       return str;
-  //     },
-  //     0, sizeof(uint32_t) * 2 * 9));
 
   for (uint32_t i = 0; i <= lodTreeUpperBound; i++) {
     auto range = Ranges.at(i & 1U);
@@ -253,7 +264,7 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     //     range.x, range.y));
 
     CHECK_ERR(lodsIndirect->Send(context, "NodeCount", {geometryBuffers.Counts, StorageBuffer::read, range.x, range.y}));
-    //9 for final draws, 9 for prefix sums, 1 for lod selection loop
+    //6 for final draws, 6 for prefix sums, 1 for lod selection loop
     CHECK_ERR(lodsIndirect->Send(context, "DispatchInfo", {geometryBuffers.DrawCommands, StorageBuffer::write, SelectLodCmdRange.x, SelectLodCmdRange.y}));
     CHECK_ERR(Dispatch(context, {1, 1, 1}));
 
@@ -268,7 +279,7 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     CHECK_ERR(selectLods->Send(context, "NextNodeInfos", {otherBuffer, StorageBuffer::readwrite}));
 
     RenderState::SetShader(selectLods);
-    CHECK_ERR(DispatchIndirect(context, geometryBuffers.DrawCommands, 16 * 18));
+    CHECK_ERR(DispatchIndirect(context, geometryBuffers.DrawCommands, 16 * 12));
 
     CHECK_ERR(GetVirtualCommandBuffer()->PipelineBarrier2(&info));
   }
@@ -289,10 +300,10 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   RenderState::SetShader(prefixSum);
   CHECK_ERR(prefixSum->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, RenderInfoRange.x, RenderInfoRange.y}));
 
-  for (uint32_t i = 0; i < 9; i++) {
+  for (uint32_t i = 0; i < 6; i++) {
     CHECK_ERR(prefixSum->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(i), StorageBuffer::readwrite}));
     CHECK_ERR(UniformWriter::Send(prefixSum, "MaterialVariant", i));
-    CHECK_ERR(DispatchIndirect(context, geometryBuffers.DrawCommands, (i + 9) * 16));
+    CHECK_ERR(DispatchIndirect(context, geometryBuffers.DrawCommands, (i + 6) * 16));
   }
 
   RenderState::PopDebugMarker();
@@ -315,44 +326,36 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
   auto transforms = renderer.GetModelTransformsBuffer();
   auto materialBuffer = renderer.GetMaterialsBuffer();
 
-  auto depthOpaque = CHECK_RES(manager.GetShader(Renderer::ShaderKey::DepthPrepass));
   auto depthMasked = CHECK_RES(manager.GetShader(Renderer::ShaderKey::DepthMaskPass));
   auto deferred = CHECK_RES(manager.GetShader(Renderer::ShaderKey::Deferred));
   auto forward = CHECK_RES(manager.GetShader(Renderer::ShaderKey::TransparencyForward));
 
-  CHECK_ERR(depthOpaque->Send(context, "CameraData", {cameraBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(depthMasked->Send(context, "CameraData", {cameraBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(deferred->Send(context, "CameraData", {cameraBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(forward->Send(context, "CameraData", {cameraBuffer, Graphics::StorageBuffer::read}));
 
 #ifndef NDEBUG
-  CHECK_ERR(depthOpaque->Send(context, "DebugOutput", {geometryBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
   CHECK_ERR(depthMasked->Send(context, "DebugOutput", {geometryBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
   CHECK_ERR(deferred->Send(context, "DebugOutput", {geometryBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
   CHECK_ERR(forward->Send(context, "DebugOutput", {geometryBuffers.DebugInfo, Graphics::StorageBuffer::readwrite}));
 #endif
 
-  CHECK_ERR(depthOpaque->Send(context, "ModelTransforms", {transforms, StorageBuffer::read}));
   CHECK_ERR(depthMasked->Send(context, "ModelTransforms", {transforms, StorageBuffer::read}));
   CHECK_ERR(deferred->Send(context, "ModelTransforms", {transforms, StorageBuffer::read}));
   CHECK_ERR(forward->Send(context, "ModelTransforms", {transforms, StorageBuffer::read}));
 
-  CHECK_ERR(depthOpaque->Send(context, "Materials", {materialBuffer, StorageBuffer::read}));
   CHECK_ERR(depthMasked->Send(context, "Materials", {materialBuffer, StorageBuffer::read}));
   CHECK_ERR(deferred->Send(context, "Materials", {materialBuffer, StorageBuffer::read}));
   CHECK_ERR(forward->Send(context, "Materials", {materialBuffer, StorageBuffer::read}));
 
-  CHECK_ERR(depthOpaque->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, 8, 4 * 9}));
-  CHECK_ERR(depthMasked->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, 8, 4 * 9}));
-  CHECK_ERR(deferred->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, 8, 4 * 9}));
-  CHECK_ERR(forward->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, 8, 4 * 9}));
+  CHECK_ERR(depthMasked->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, 8, 4 * 6}));
+  CHECK_ERR(deferred->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, 8, 4 * 6}));
+  CHECK_ERR(forward->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, 8, 4 * 6}));
 
-  CHECK_ERR(depthOpaque->Send(context, "Meshes", {renderer.MeshBuffer->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(depthMasked->Send(context, "Meshes", {renderer.MeshBuffer->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(deferred->Send(context, "Meshes", {renderer.MeshBuffer->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(forward->Send(context, "Meshes", {renderer.MeshBuffer->GetBuffer(), StorageBuffer::read}));
 
-  CHECK_ERR(UniformWriter::Send(depthOpaque, "Threshold", renderer.LodThreshold));
   CHECK_ERR(UniformWriter::Send(depthMasked, "Threshold", renderer.LodThreshold));
   CHECK_ERR(UniformWriter::Send(deferred, "Threshold", renderer.LodThreshold));
   CHECK_ERR(UniformWriter::Send(forward, "Threshold", renderer.LodThreshold));
@@ -372,47 +375,27 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
                                                        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
                                                    }}));
 
-  Graphics::RenderState::PushDebugMarker("Depth Opaque Prepass");
-  RenderState::SetShader(depthOpaque);
-  ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS);
-
   const auto stride = sizeof(uint32_t) * 4;
 
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
-  CHECK_ERR(depthOpaque->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(0), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(depthOpaque, "MaterialVariant", 0));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 0 * stride));
-
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  CHECK_ERR(depthOpaque->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(1), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(depthOpaque, "MaterialVariant", 1));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 1 * stride));
-
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  CHECK_ERR(depthOpaque->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(2), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(depthOpaque, "MaterialVariant", 2));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 2 * stride));
-
-  Graphics::RenderState::PopDebugMarker();
   Graphics::RenderState::PushDebugMarker("Depth Masked Prepass");
 
   RenderState::SetShader(depthMasked);
   ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS);
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
-  CHECK_ERR(depthMasked->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(3), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 3));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 3 * stride));
+  CHECK_ERR(depthMasked->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(0), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 0));
+  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 0 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  CHECK_ERR(depthMasked->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(4), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 4));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 4 * stride));
+  CHECK_ERR(depthMasked->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(1), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 1));
+  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 1 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  CHECK_ERR(depthMasked->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(5), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 5));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 5 * stride));
+  CHECK_ERR(depthMasked->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(2), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(depthMasked, "MaterialVariant", 2));
+  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 2 * stride));
 
   Graphics::RenderState::PopDebugMarker();
 
@@ -455,7 +438,8 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
                                                         .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
                                                     }}));
 
-  Graphics::RenderState::PushDebugMarker("Opaque Materials");
+  Graphics::RenderState::PushDebugMarker("Masked Materials");
+
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
   CHECK_ERR(deferred->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(0), StorageBuffer::read}));
   CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 0));
@@ -470,24 +454,6 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
   CHECK_ERR(deferred->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(2), StorageBuffer::read}));
   CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 2));
   CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 2 * stride));
-
-  Graphics::RenderState::PopDebugMarker();
-  Graphics::RenderState::PushDebugMarker("Masked Materials");
-
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
-  CHECK_ERR(deferred->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(3), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 3));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 3 * stride));
-
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  CHECK_ERR(deferred->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(4), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 4));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 4 * stride));
-
-  Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  CHECK_ERR(deferred->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(5), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(deferred, "MaterialVariant", 5));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 5 * stride));
 
   Graphics::RenderState::PopDebugMarker();
 
@@ -532,19 +498,19 @@ auto Scene::DrawTransparentModels(const GraphicsContext &context, Camera &camera
   const auto stride = sizeof(uint32_t) * 4;
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
-  CHECK_ERR(forward->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(6), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(forward, "MaterialVariant", 6));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 6 * stride));
+  CHECK_ERR(forward->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(3), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(forward, "MaterialVariant", 3));
+  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 3 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_FRONT_BIT);
-  CHECK_ERR(forward->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(7), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(forward, "MaterialVariant", 7));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 7 * stride));
+  CHECK_ERR(forward->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(4), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(forward, "MaterialVariant", 4));
+  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 4 * stride));
 
   Graphics::RenderState::SetCullMode(VK_CULL_MODE_BACK_BIT);
-  CHECK_ERR(forward->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(8), StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(forward, "MaterialVariant", 8));
-  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 8 * stride));
+  CHECK_ERR(forward->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(5), StorageBuffer::read}));
+  CHECK_ERR(UniformWriter::Send(forward, "MaterialVariant", 5));
+  CHECK_ERR(DrawMeshTasksIndirect(context, geometryBuffers.DrawCommands, 5 * stride));
 
   RenderState::SetWindingOrder(VK_FRONT_FACE_CLOCKWISE);
 
@@ -681,30 +647,30 @@ Scene::Scene(std::string name) : name(std::move(name)) {
 
         auto &renderer = Renderer::RendererInstance;
 
-        // if (geometry.mesh->GetBLAS() != nullptr) {
-        //   bool isOpaque = material.alphaMode == Renderer::AlphaMode::Opaque;
-        //   VkGeometryInstanceFlagsKHR flags = 0;
+        if (geometry.blas != nullptr) {
+          bool isOpaque = material.alphaMode == Renderer::AlphaMode::Opaque;
+          VkGeometryInstanceFlagsKHR flags = 0;
 
-        //   flags |= isOpaque ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+          flags |= isOpaque ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
 
-        //   if (!geometry.hasTlasIndex) {
-        //     geometry.hasTlasIndex = true;
+          if (!geometry.hasTlasIndex) {
+            geometry.hasTlasIndex = true;
 
-        //     auto result = renderer.GetSceneTLAS()->AddInstance(geometry.mesh->GetBLAS(), worldMatrix, flags);
+            auto result = renderer.GetSceneTLAS()->AddInstance(geometry.blas, worldMatrix, flags);
 
-        //     if (Error::IsError(result)) {
-        //       lastUpdateResult = result.error();
-        //       return;
-        //     }
+            if (Error::IsError(result)) {
+              lastUpdateResult = result.error();
+              return;
+            }
 
-        //     geometry.tlasIndex = result.value();
+            geometry.tlasIndex = result.value();
 
-        //     renderer.SetSceneNeedsTLASRebuild(true);
-        //   } else {
-        //     renderer.GetSceneTLAS()->UpdateInstanceTransform(geometry.tlasIndex, worldMatrix);
-        //     renderer.GetSceneTLAS()->UpdateInstanceFlags(geometry.tlasIndex, flags);
-        //   }
-        // }
+            renderer.SetSceneNeedsTLASRebuild(true);
+          } else {
+            renderer.GetSceneTLAS()->UpdateInstanceTransform(geometry.tlasIndex, worldMatrix);
+            renderer.GetSceneTLAS()->UpdateInstanceFlags(geometry.tlasIndex, flags);
+          }
+        }
       }));
 
   preRender.emplace_back(world.system<Geometry, LocalBounds>().kind(0).each([this](flecs::entity entity, Geometry &geometry, LocalBounds &bounds) -> auto {

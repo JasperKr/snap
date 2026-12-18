@@ -65,6 +65,10 @@ const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
         .format = VK_FORMAT_R32G32_UINT,
     },
     Graphics::BufferComponent{
+        .name = "Nodes",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
         .name = "MaterialIndex",
         .format = VK_FORMAT_R32_UINT,
     },
@@ -73,25 +77,16 @@ const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
         .format = VK_FORMAT_R32_UINT,
     },
     Graphics::BufferComponent{
-        .name = "Padding",
-        .format = VK_FORMAT_R32G32_UINT,
-    },
-    Graphics::BufferComponent{
         .name = "RootNodeCount",
         .format = VK_FORMAT_R32_UINT,
     },
     Graphics::BufferComponent{
-        .name = "ClusterCount",
+        .name = "padding",
         .format = VK_FORMAT_R32_UINT,
     },
     Graphics::BufferComponent{
         .name = "Bounds",
         .format = VK_FORMAT_R32G32B32A32_SFLOAT,
-    },
-    Graphics::BufferComponent{
-        .name = "LodRanges",
-        .format = VK_FORMAT_R32_SFLOAT,
-        .arraySize = 8,
     },
 };
 
@@ -109,11 +104,9 @@ struct GPUMesh {
   uint32_t MaterialIndex{};
   uint32_t TransformIndex{};
   uint32_t RootNodeCount{};
-  uint32_t ClusterCount{};
+  uint32_t padding{};
 
   Math::Vec4 Bounds; // sphere center + radius
-
-  std::array<float, 8> LODRanges{};
 };
 
 struct GPUCluster {
@@ -208,12 +201,12 @@ struct SceneGeometry {
     Math::Uvec3 padding;
     RenderError ErrorCode;
 
-    std::array<uint32_t, 9> DrawVariantCounts;
+    std::array<uint32_t, 8> DrawVariantCounts;
   };
 
   struct DrawBuffers {
-    std::array<Ref<Graphics::Buffer>, 9> RenderInfo; // 9x draw lists
-    Ref<Graphics::Buffer> Counts;                    // 2 + 9 + 9 + 9 element count buffer: [node a, node b, 9x render info, 9x draw, 9x cluster count]
+    std::array<Ref<Graphics::Buffer>, 6> RenderInfo; // 6x draw lists
+    Ref<Graphics::Buffer> Counts;                    // 2 + 6 + 6 element count buffer: [node a, node b, 6x render info, 6x cluster count]
     Ref<Graphics::Buffer> NodeInfoA;
     Ref<Graphics::Buffer> NodeInfoB;
     Ref<Graphics::Buffer> DrawCommands;
@@ -231,7 +224,7 @@ struct SceneGeometry {
   std::vector<MeshDataAllocation> MeshDataAllocations;
 
   auto AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices, Math::Vec4 Bounds, uint32_t materialIndex,
-                    uint32_t transformIndex, std::array<float, 8> lodRanges, const MeshLODInfo &lodInfo) -> Result<GPUMesh>;
+                    uint32_t transformIndex, const MeshLODInfo &lodInfo) -> Result<GPUMesh>;
 
   auto StartReadback(const Graphics::GraphicsContext &context) -> Error;
   auto Initialize(const Graphics::GraphicsContext &context) -> Error;

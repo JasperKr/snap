@@ -6,8 +6,6 @@ import camera;
 import Geometry.transform;
 import material;
 
-static const uint MaxLods = 8;
-
 public struct Vertex {
   public float3 Position;
   uint Normal;
@@ -85,11 +83,6 @@ public struct Mesh {
 
   public float4 Bounds;
 
-  // Range area for each lod, lod 0 is range [1 to v] and the rest is [v:N-1 to v]
-  // The last lod MUST end at 0, thus lod 0 can be set to 0 to disable LOD's.
-  // If a range is set to < 0, the object is culled.
-  public float LodAreaRange[MaxLods];
-
   public bool ScreenSpaceBounds(float3 pos, out float4 aabb) {
     if (pos.z < CameraData[0].Near - Bounds.w) {
       aabb = float4(0.5);
@@ -132,29 +125,6 @@ public struct Mesh {
 
     float2 size = abs(bounds.zw - bounds.xy);
     return visible ? saturate(size.y) : 0.0f;
-  }
-
-  public int CalculateLODIndex(float3 pos) {
-    float area = CalculateScreenSpaceArea(pos);
-    if (area <= 0.0) {
-      return -1;
-    }
-
-    if (true)
-      return 0;
-
-    for (int i = 0; i < MaxLods; i++) {
-      float current = LodAreaRange[i];
-      if (area >= current) {
-        return i;
-      }
-
-      if (current <= 0.0) {
-        return -1;
-      }
-    }
-
-    return -1;
   }
 
   public float4x4 GetTransform() { return ModelTransforms[TransformIndex].ModelMatrix; }
@@ -238,7 +208,7 @@ public struct RenderDebugInfo {
   uint3 padding;
   public uint ErrorCode;
 
-  public uint DrawVariantCounts[9];
+  public uint DrawVariantCounts[8];
 };
 
 public uniform RWStructuredBuffer<RenderDebugInfo>.Handle DebugOutput;

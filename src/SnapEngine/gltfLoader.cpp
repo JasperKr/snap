@@ -1,4 +1,6 @@
 #include "gltfLoader.hpp"
+#include "Graphics/buffer.hpp"
+#include "Graphics/bvh.hpp"
 #include "Graphics/format.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/texture.hpp"
@@ -290,7 +292,7 @@ inline auto LoadMaterial(const Graphics::GraphicsContext &context, const fastglt
     material->alphaMode = Engine::Renderer::AlphaMode::Opaque;
     break;
   case fastgltf::AlphaMode::Mask:
-    material->alphaMode = Engine::Renderer::AlphaMode::Mask;
+    material->alphaMode = Engine::Renderer::AlphaMode::Opaque;
     break;
   case fastgltf::AlphaMode::Blend:
     material->alphaMode = Engine::Renderer::AlphaMode::Blend;
@@ -995,11 +997,41 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
   }
 
   auto meshInfo = CHECK_RES(Engine::Renderer::RendererInstance.Geometry.AllocateMesh(
-      context, info.Vertices, Math::Vec4(localBounds.SphereBounds.Center, localBounds.SphereBounds.Radius), 0, transformIndex, {0}, info.LodInfo));
+      context, info.Vertices, Math::Vec4(localBounds.SphereBounds.Center, localBounds.SphereBounds.Radius), 0, transformIndex, info.LodInfo));
+
+  auto vboCreateInfo = Graphics::BufferCreationInfo{
+      .size = sizeof(VertexData) * info.Vertices.size(),
+      .usage = (uint)VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .stagingBuffer = true,
+      .persistentMapping = false,
+      .debugName = "Temporary mesh vertices",
+  };
+
+  auto iboCreateInfo = Graphics::BufferCreationInfo{
+      .size = sizeof(uint32_t) * info.Indices.size(),
+      .usage = (uint)VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .stagingBuffer = true,
+      .persistentMapping = false,
+      .debugName = "Temporary mesh indices",
+  };
+
+  auto temporaryVertexBuffer = CHECK_RES(Graphics::Buffer::Create(context, vboCreateInfo));
+  auto temporaryIndexBuffer = CHECK_RES(Graphics::Buffer::Create(context, iboCreateInfo));
+
+  CHECK_ERR(temporaryVertexBuffer->SetData(context, std::span<VertexData>(info.Vertices)));
+  CHECK_ERR(temporaryIndexBuffer->SetData(context, std::span<uint32_t>(info.Indices)));
+
+  auto blas = CHECK_RES(Graphics::BLAS::Create(context, Engine::Renderer::RendererInstance.GetBLASPool(), temporaryVertexBuffer, temporaryIndexBuffer,
+                                               info.Vertices.size(), info.Indices.size(), sizeof(VertexData)));
 
   info.Parent.set<Engine::Geometry>(Engine::Geometry{
       .transformIndex = transformIndex,
       .meshIndex = meshIndex,
+      .blas = blas,
       .lodBvhDepth = static_cast<uint32_t>(info.LodInfo.groups.back().depth),
       .meshInfo = meshInfo,
   });

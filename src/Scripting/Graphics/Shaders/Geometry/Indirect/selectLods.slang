@@ -12,14 +12,14 @@ uniform RWStructuredBuffer<uint>.Handle NextNodeCount;
 uniform RWStructuredBuffer<NodeInfo>.Handle NextNodeInfos;
 
 uniform RWStructuredBuffer<uint>.Handle RenderInfoCount;
-uniform RWStructuredBuffer<RenderInfo>.Handle RenderInfos[9];
+uniform RWStructuredBuffer<RenderInfo>.Handle RenderInfos[6];
 
 uniform RWStructuredBuffer<uint>.Handle ClusterCount;
 
 uniform StructuredBuffer<Mesh>.Handle Meshes;
 uniform float Threshold;
 
-uint GetBufferIndex(AlphaMode alphaMode, CullMode cullMode) { return alphaMode * 3 + cullMode; }
+uint GetBufferIndex(AlphaMode alphaMode, CullMode cullMode) { return clamp(max(0, int(alphaMode) - 1) * 3 + cullMode, 0, 5); }
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -62,7 +62,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
     Material material = mesh.GetMaterial();
     uint bufferIndex = GetBufferIndex(material.alphaMode, material.cullMode);
 
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 6; i++) {
       if (i == bufferIndex) {
         uint2 range = mesh.ClusterRanges[node.group];
         if (range.y != 0) {

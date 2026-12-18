@@ -59,45 +59,69 @@ local function draw(delta)
   camera:render(scene)
   snap.graphics.setShader()
 
-  if Imgui.Begin("Debug Info") then
-    Imgui.Text(string.format("Frame time: %.3f ms", snap.timer.getDelta() * 1000))
-    Imgui.Text(string.format("FPS: %.1f", snap.timer.getFPS()))
-    Imgui.Text(string.format("ImGui draw time: %.3f ms", lastShownImDrawTime * 1000))
+  if ImGui.Begin("Debug Info") then
+    ImGui.Text(string.format("Frame time: %.3f ms", snap.timer.getDelta() * 1000))
+    ImGui.Text(string.format("FPS: %.1f", snap.timer.getFPS()))
+    ImGui.Text(string.format("ImGui draw time: %.3f ms", lastShownImDrawTime * 1000))
 
     local stats = snap.graphics.getStats()
 
-    Imgui.Text(string.format("Draw calls: %d", stats.drawcalls))
-    Imgui.Text(string.format("Dispatches: %d", stats.dispatches))
-    Imgui.Text(string.format("Triangles: %d", stats.triangles))
-    Imgui.Text(string.format("Instances: %d", stats.instances))
-    Imgui.Text(string.format("Context switches: %d", stats.contextswitches))
-    Imgui.Text(string.format("Texture memory: %.2f MiB", stats.texturememory / (1024 * 1024)))
-    Imgui.Text(string.format("Buffer memory: %.2f MiB", stats.buffermemory / (1024 * 1024)))
-    Imgui.Text(string.format("BLAS memory: %.2f MiB", stats.blasmemory / (1024 * 1024)))
-    Imgui.Text(string.format("TLAS memory: %.2f MiB", stats.tlasmemory / (1024 * 1024)))
+    ImGui.Text(string.format("Draw calls: %d", stats.drawcalls))
+    ImGui.Text(string.format("Dispatches: %d", stats.dispatches))
+    ImGui.Text(string.format("Triangles: %d", stats.triangles))
+    ImGui.Text(string.format("Instances: %d", stats.instances))
+    ImGui.Text(string.format("Context switches: %d", stats.contextswitches))
+    ImGui.Text(string.format("Texture memory: %.2f MiB", stats.texturememory / (1024 * 1024)))
+    ImGui.Text(string.format("Buffer memory: %.2f MiB", stats.buffermemory / (1024 * 1024)))
+    ImGui.Text(string.format("BLAS memory: %.2f MiB", stats.blasmemory / (1024 * 1024)))
+    ImGui.Text(string.format("TLAS memory: %.2f MiB", stats.tlasmemory / (1024 * 1024)))
   end
-  Imgui.End()
+  ImGui.End()
 
-  Imgui.SetNextWindowDockID(Editor.dockId, Imgui.ImGuiCond_FirstUseEver)
+  ImGui.SetNextWindowDockID(Editor.dockId, ImGui.ImGuiCond_FirstUseEver)
 
-  local flags = bit.bor(Imgui.ImGuiWindowFlags_NoScrollbar, Imgui.ImGuiWindowFlags_NoScrollWithMouse)
-  if Imgui.Begin("Viewport", nil, flags) then
-    local windowSize = Imgui.GetWindowSize()
-    Imgui.SetCursorPos(ffi.new("ImVec2", 0, 0))
+  local flags = bit.bor(ImGui.ImGuiWindowFlags_NoScrollbar, ImGui.ImGuiWindowFlags_NoScrollWithMouse)
+
+  if ImGui.Begin("Viewport", nil, flags) then
+    local windowSize = ImGui.GetWindowSize()
+    ImGui.SetCursorPos(ffi.new("ImVec2", 0, 0))
     local rt = camera:getRendertarget("PostProcessed")
-    Imgui.Image(rt, windowSize)
+    ImGui.Image(rt, windowSize)
     rt:release()
 
-    snap.internal.mouseOverViewport = Imgui.IsWindowHovered()
+    snap.internal.mouseOverViewport = ImGui.IsWindowHovered()
 
     camera:setDimensions(windowSize.x, windowSize.y)
 
-    viewport.offset.x = Imgui.GetWindowPos().x
-    viewport.offset.y = Imgui.GetWindowPos().y
+    viewport.offset.x = ImGui.GetWindowPos().x
+    viewport.offset.y = ImGui.GetWindowPos().y
     viewport.size.x = windowSize.x
     viewport.size.y = windowSize.y
   end
-  Imgui.End()
+  ImGui.End()
+
+  flags = bit.bor(ImGui.ImGuiWindowFlags_NoScrollbar, ImGui.ImGuiWindowFlags_NoScrollWithMouse,
+    ImGui.ImGuiWindowFlags_NoTitleBar)
+
+  if ImGui.BeginMainMenuBar() then
+    if (ImGui.BeginMenu("File")) then
+      if (ImGui.MenuItem_Bool("Create")) then
+      end
+      if (ImGui.MenuItem_Bool("Open", "Ctrl+O")) then
+      end
+      if (ImGui.MenuItem_Bool("Save", "Ctrl+S")) then
+      end
+      if (ImGui.MenuItem_Bool("Save as..")) then
+      end
+      ImGui.EndMenu();
+    end
+    if (ImGui.BeginMenu("Edit")) then
+      if (ImGui.MenuItem_Bool("...")) then
+      end
+      ImGui.EndMenu();
+    end
+  end
+  ImGui.EndMainMenuBar()
 
   local startTime = snap.timer.getTime()
 
@@ -152,11 +176,11 @@ function GetViewportRelativeMousePosition()
 end
 
 local function GetWantCaptureMouse()
-  return Imgui.GetIO().WantCaptureMouse
+  return ImGui.GetIO().WantCaptureMouse
 end
 
 local function GetWantCaptureKeyboard()
-  return Imgui.GetIO().WantCaptureKeyboard
+  return ImGui.GetIO().WantCaptureKeyboard
 end
 
 local isDown = {}
@@ -234,16 +258,11 @@ local startupSequence = {
     scene:setEnvironment(env)
   end,
   function()
-    -- snap.scene.loadModel(scene, "Assets/Terrain/Bistro/bistro.gltf")
-    snap.scene.loadModel(scene, "Assets/Terrain/sponza.glb")
-    -- snap.scene.loadModel(scene, "Assets/Terrain/main_sponza/NewSponza_Main_glTF_003.gltf")
+    snap.scene.loadModel(scene, "Assets/Terrain/Bistro/bistro.gltf")
+    -- snap.scene.loadModel(scene, "Assets/Terrain/sponza.glb")
+    -- snap.scene.loadModel(scene, "Assets/Objects/rock.glb")
     -- scene:newVolume("Test volume 1"):setPosition(0, 0, 0);
   end,
-  function() probe:render() end,
-  function() probe:render() end,
-  function() probe:render() end,
-  function() probe:render() end,
-  function() probe:render() end,
 }
 
 local frameIndex = 0

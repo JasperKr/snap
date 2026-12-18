@@ -6,9 +6,9 @@ Editor = {
 }
 
 local function drawDockingWidget()
-  Imgui.DockSpaceOverViewport(0, Imgui.GetMainViewport(), Imgui.ImGuiDockNodeFlags_PassthruCentralNode)
+  ImGui.DockSpaceOverViewport(0, ImGui.GetMainViewport(), ImGui.ImGuiDockNodeFlags_PassthruCentralNode)
 
-  Editor.dockId = Imgui.GetID_Str("DockSpace")
+  Editor.dockId = ImGui.GetID_Str("DockSpace")
 end
 
 function Editor.drawGUI()

@@ -265,13 +265,13 @@ inline auto DrawRendererDebugInfo() -> Error {
     ImGui::Text("Models rendered: %u", info.ModelCount);
     ImGui::Text("Models culled: %u", info.ModelsCulled);
 
-    static std::array<const char *, 3> MaterialDrawModes = {"Opaque", "Masked", "Transparent"};
+    static std::array<const char *, 2> MaterialDrawModes = {"Opaque + Masked", "Transparent"};
     static std::array<const char *, 3> CullModes = {"None", "Front", "Back"};
 
     if (ImGui::BeginTable("Render stage info", 4)) {
       for (int row = 0; row < 4; row++) {
         ImGui::TableNextRow();
-        for (int column = 0; column < 4; column++) {
+        for (int column = 0; column < 3; column++) {
           ImGui::TableSetColumnIndex(column);
           if (row == 0) {
             if (column != 0) {
@@ -572,7 +572,7 @@ auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera, const
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
-  // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().DrawGUI(*Graphics::GetCurrentGraphicsContext()));
+  CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().DrawGUI(*Graphics::GetCurrentGraphicsContext()));
 
   if (ImGui::GetTextLineHeightWithSpacing() == 0) {
     return {};

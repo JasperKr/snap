@@ -11,7 +11,7 @@ uniform RWStructuredBuffer<NodeInfo>.Handle NodeInfos;
 uniform StructuredBuffer<Mesh>.Handle Meshes;
 uniform uint MeshCount;
 
-uint GetBufferIndex(AlphaMode alphaMode, CullMode cullMode) { return alphaMode * 3 + cullMode; }
+uint GetBufferIndex(AlphaMode alphaMode, CullMode cullMode) { return clamp(max(0, int(alphaMode) - 1) * 3 + cullMode, 0, 5); }
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -29,9 +29,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   float4x4 transform = mesh.GetTransform();
   float3 viewPos = CameraData[0].WorldToView(mesh.Bounds.xyz);
 
-  int lodIndex = mesh.CalculateLODIndex(viewPos);
-
-  bool visible = lodIndex >= 0;
+  bool visible = true; //mesh.CalculateScreenSpaceArea(viewPos) > 0.0f;
 
   if (visible) {
     uint count = WaveActiveSum(mesh.RootNodeCount);

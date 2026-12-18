@@ -255,7 +255,7 @@ auto Mesh::SetTopology(VkPrimitiveTopology topology) -> Error {
 auto Mesh::CreateBLAS(const GraphicsContext &context, BLASPool *pool) -> Error {
   ZoneScoped;
 
-  BottomLevelAS = CHECK_RES(BLAS::Create(context, pool, *this));
+  // BottomLevelAS = CHECK_RES(BLAS::Create(context, pool, *this));
   // CHECK_ERR(BottomLevelAS->Compact(context));
 
   return Error::Success();

@@ -114,7 +114,8 @@ struct BLAS : Object, Identifiable {
     auto result = pool->DeAllocate(poolAddress);
   }
 
-  static auto Create(const GraphicsContext &context, BLASPool *pool, const struct Mesh &mesh) -> Result<Ref<BLAS>>;
+  static auto Create(const GraphicsContext &context, BLASPool *pool, const Ref<Graphics::Buffer> &vertices, const Ref<Graphics::Buffer> &indices,
+                     uint32_t vertexCount, uint32_t indexCount, uint32_t stride) -> Result<Ref<BLAS>>;
 
   static auto Create(const GraphicsContext &context, BLASPool *pool, const Ref<Buffer> &aabbs, uint32_t count) -> Result<Ref<BLAS>>;
 

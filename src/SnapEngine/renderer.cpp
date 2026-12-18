@@ -22,6 +22,7 @@
 #include "bufferUploadManager.hpp"
 #include "defer.hpp"
 #include "material.hpp"
+#include "sceneGeometry.hpp"
 #include <cassert>
 #include <cstdint>
 #include <vulkan/vulkan_core.h>
@@ -125,7 +126,6 @@ auto Renderer::InitializeMeshBuffer(const Graphics::GraphicsContext &context, si
   auto format = Graphics::BufferFormat(MeshBufferComponents);
 
   ERR_ASSERT(sizeof(GPUMesh) == format.GetStride());
-
   MeshBuffer = CHECK_RES(Graphics::StructuredBuffer::Create(context, format, initialSize, meshBufferCreateInfo));
 
   return {};
@@ -278,6 +278,8 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   CHECK_ERR(MaterialAllocator.Resize(InitialMaterialBufferSize * MaterialsBuffer->GetStride()));
   CHECK_ERR(TransformAllocator.Resize(InitialModelTransformBufferSize * ModelTransformsBuffer->GetStride()));
 
+  ERR_ASSERT(MeshBuffer->GetStride() == sizeof(GPUMesh));
+  ERR_ASSERT(MeshAllocator.itemSize == sizeof(GPUMesh));
   CHECK_ERR(MeshAllocator.Resize(InitialMeshBufferSize * MeshBuffer->GetStride()));
 
   CHECK_ERR(InitializeLightBuffers(context));

@@ -198,7 +198,7 @@ struct Renderer {
   Graphics::GapAllocator TransformAllocator{128, sizeof(Math::Matrix4x4) * 2};
   Ref<Graphics::StructuredBuffer> ModelTransformsBuffer;
 
-  Graphics::GapAllocator MeshAllocator{128, 128}; // the stride of GPUMesh with std430
+  Graphics::GapAllocator MeshAllocator{96, 96}; // the stride of GPUMesh with std430
   Ref<Graphics::StructuredBuffer> MeshBuffer;
 
   Ref<Graphics::StructuredBuffer> LightProbeBuffer;

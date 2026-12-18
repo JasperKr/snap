@@ -52,13 +52,15 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
 [shader("fragment")]
 void fragmentMain(MeshStageOutput input) {
   Material material = Materials[input.materialIndex];
-  float4 texColor = material.AlbedoOrDefault(input.tex_coord);
 
-  float alpha = texColor.a * material.albedoFactor.a;
+  if (material.alphaMode == AlphaMode.Mask) {
+    float4 texColor = material.AlbedoOrDefault(input.tex_coord);
+    float alpha = texColor.a * material.albedoFactor.a;
 
-  // No need to check if material is alpha masked
-  // Since this shader is only used for alpha masked materials
-  if (alpha <= material.alphaCutoff) {
-    discard;
+    // No need to check if material is alpha masked
+    // Since this shader is only used for alpha masked materials
+    if (alpha <= material.alphaCutoff) {
+      discard;
+    }
   }
 }

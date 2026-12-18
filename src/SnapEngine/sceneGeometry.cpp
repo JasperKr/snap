@@ -4,16 +4,13 @@
 #include "Modules/Math/vector.hpp"
 #include "Modules/console.hpp"
 #include "Modules/error.hpp"
-#include "Modules/filesystem.hpp"
 #include "meshoptimizer.h"
 #include <array>
-#include <atomic>
 #include <cassert>
 #include <cstdint>
-#include <format>
 #include <meshoptimizer/demo/clusterlod.h>
+#include <public/tracy/Tracy.hpp>
 #include <span>
-#include <sstream>
 #include <vector>
 
 namespace Engine::Renderer {
@@ -45,7 +42,7 @@ auto Renderer::SceneGeometry::Initialize(const Graphics::GraphicsContext &contex
   DrawBuffers.NodeInfoB = CHECK_RES(Graphics::Buffer::Create(context, nodeInfoInfo));
 
   Graphics::BufferCreationInfo drawCommandInfo = {
-      .size = (sizeof(uint32_t) * 4) * 19, // uint32_t * 4: structure size, 9 for final draws, 9 for prefix sums, 1 for lod selection loop
+      .size = (sizeof(uint32_t) * 4) * 13, // uint32_t * 4: structure size, 6 for final draws, 6 for prefix sums, 1 for lod selection loop
       .usage = (uint32_t)VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
@@ -56,8 +53,8 @@ auto Renderer::SceneGeometry::Initialize(const Graphics::GraphicsContext &contex
   DrawBuffers.DrawCommands = CHECK_RES(Graphics::Buffer::Create(context, drawCommandInfo));
 
   Graphics::BufferCreationInfo countInfo = {
-      .size = MaxDrawsPerPass * sizeof(uint32_t) * 29,
-      .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+      .size = sizeof(uint32_t) * (2 + 6 + 6),
+      .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
       .persistentMapping = false,
@@ -95,6 +92,8 @@ auto SceneGeometry::Deinitialize() -> void {
 }
 
 auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<uint32_t> &indices) -> MeshLODInfo {
+  ZoneScoped;
+
   clodConfig config = {};
   config.max_vertices = 64;
   config.min_triangles = 126 / 3;
@@ -138,6 +137,7 @@ auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
   std::vector<clodGroup> groups;
 
   clodBuild(config, mesh, [&](clodGroup group, const clodCluster *clusters, size_t cluster_count) -> int32_t {
+    ZoneScopedN("Process cluster group");
     output.clusterRanges.emplace_back(output.clusters.size(), cluster_count);
 
     for (size_t i = 0; i < cluster_count; ++i) {
@@ -202,71 +202,21 @@ auto BuildContinuousLods(const std::span<VertexData> &vertices, const std::span<
   size_t node_width = 28;
   size_t levels = groups.back().depth + 1; // groups are generated in order of increasing depth
 
-  output.nodes.resize(clodBuildHierarchyBound(groups.size(), node_width, levels));
-  output.nodes.resize(clodBuildHierarchy(output.nodes.data(), groups.data(), groups.size(), node_width, levels));
-
-  // std::stringstream stream;
-  // stream << "digraph FrameGraph {\n";
-  // stream << "rankdir=LR;\n";
-  // stream << R"(
-  //   bgcolor="#1e1e1e";
-
-  //   node [
-  //       color="#888888",
-  //       fontcolor="white",
-  //       style="filled",
-  //       fillcolor="#2d2d2d"
-  //   ];
-
-  //   edge [
-  //       color="#aaaaaa",
-  //       fontcolor="white"
-  //   ];
-  // )";
-
-  // int idx = 0;
-
-  // stream << "\"root\" [label = \"Root node\"]\n";
-
-  // for (int i = 0; i < levels; i++) {
-  //   stream << std::format("\"root\" -> \"{}\"\n", i);
-  // }
-
-  // for (const auto &node : output.nodes) {
-  //   PrintInfo("Node group: {}, depth: {}, child range; [{} - {}]", node.group, node.group == -1 ? -1 : output.groups[node.group].depth, node.child_offset,
-  //             node.child_count);
-  //   uint32_t clusterCount = 0;
-  //   int refined = 0;
-
-  //   if (node.group != -1) {
-  //     clusterCount = output.clusterRanges[node.group].second;
-  //     refined = output.clusters[output.clusterRanges[node.group].first].refined;
-  //   }
-
-  //   stream << std::format("\"{}\" [label=\"Node #{} (group: {}, {} clusters, refined: {}, error: {})\"]\n", idx, idx, node.group, clusterCount, refined,
-  //                         node.bounds.error);
-  //   if (node.group == -1) {
-  //     for (int j = 0; j < node.child_count; j++) {
-  //       stream << std::format("\"{}\" -> \"{}\"\n", idx, node.child_offset + j);
-  //     }
-  //   } else {
-  //     assert(node.child_count == 0);
-  //   }
-  //   idx++;
-  // }
-
-  // stream << "}\n";
-
-  // static std::atomic<int> count;
-  // int treeIdx = count.fetch_add(1);
-
-  // auto err = (Filesystem::WriteFile(std::format("Tree_{}.dot", treeIdx), stream.str()));
+  {
+    ZoneScopedN("Calculate CLOD Hierarchy Bounds");
+    output.nodes.resize(clodBuildHierarchyBound(groups.size(), node_width, levels));
+  }
+  {
+    ZoneScopedN("Build CLOD Hierarchy");
+    output.nodes.resize(clodBuildHierarchy(output.nodes.data(), groups.data(), groups.size(), node_width, levels));
+  }
 
   return output;
 }
 
 auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const std::vector<VertexData> &vertices, Math::Vec4 Bounds, uint32_t materialIndex,
-                                 uint32_t transformIndex, std::array<float, 8> lodRanges, const MeshLODInfo &lodInfo) -> Result<GPUMesh> {
+                                 uint32_t transformIndex, const MeshLODInfo &lodInfo) -> Result<GPUMesh> {
+  ZoneScoped;
 
   uint32_t spaceRequired = Utils::AlignUp(sizeof(VertexData) * vertices.size(), 16);
   spaceRequired = Utils::AlignUp(spaceRequired + (sizeof(MeshletCullData) * lodInfo.culldata.size()), 16);
@@ -330,9 +280,7 @@ auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const
       .MaterialIndex = materialIndex,
       .TransformIndex = transformIndex,
       .RootNodeCount = static_cast<uint32_t>(lodInfo.groups.back().depth + 1),
-      .ClusterCount = static_cast<uint32_t>(lodInfo.clusters.size()),
       .Bounds = Bounds,
-      .LODRanges = lodRanges,
   };
 
   uint32_t size = sizeof(VertexData) * vertices.size();
@@ -380,6 +328,7 @@ auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const
   return meshInfo;
 }
 
+#ifndef NDEBUG
 auto SceneGeometry::StartReadback(const Graphics::GraphicsContext &context) -> Error {
   auto readback = CHECK_RES(DrawBuffers.DebugInfo->Readback(context, 0, sizeof(SceneGeometry::RenderDebugInfo)));
   DrawBuffers.debugInfoReadbacks.emplace_back(readback);
@@ -398,5 +347,6 @@ auto SceneGeometry::StartReadback(const Graphics::GraphicsContext &context) -> E
 
   return {};
 }
+#endif
 
 } // namespace Engine::Renderer

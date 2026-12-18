@@ -7,7 +7,7 @@ SnapEngine = {
   internal = {},
 }
 
-Imgui = require("Libraries.cimgui.init")
+ImGui = require("Libraries.cimgui.init")
 require("Modules.vec")
 require("Modules.quaternions")
 require("Modules.matrices")

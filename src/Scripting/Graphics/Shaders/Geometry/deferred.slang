@@ -21,7 +21,7 @@ struct MeshStageOutput {
   float4 color : COLOR;
   float4 currentClip : CURRENT_CLIP;
   float4 previousClip : PREV_CLIP;
-  // uint clusterOffset : CLUSTERIDX;
+  uint clusterOffset : CLUSTERIDX;
 };
 
 [shader("mesh")]
@@ -64,7 +64,7 @@ void meshMain(uint instance: SV_GroupThreadID, uint group: SV_GroupID, in payloa
 
     outVtx.color = vertex.GetColor();
     outVtx.materialIndex = mesh.MaterialIndex;
-    // outVtx.clusterOffset = clusterOffset;
+    outVtx.clusterOffset = clusterOffset;
 
     vertices[instance] = outVtx;
   }

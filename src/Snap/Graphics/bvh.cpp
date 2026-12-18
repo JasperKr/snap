@@ -5,7 +5,6 @@
 #include "Graphics/descriptorHeap.hpp"
 #include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
-#include "Graphics/mesh.hpp"
 #include "Libraries/vma.hpp"
 #include "Modules/Helpers/utils.hpp"
 #include "Modules/console.hpp"
@@ -91,35 +90,32 @@ auto InitializeBVHModule(const GraphicsContext &context) -> Error {
 
 auto DeInitializeBVHModule() -> void { BVHManagerInstance.DeInitialize(); }
 
-auto BLAS::Create(const GraphicsContext &context, BLASPool *pool, const Mesh &mesh) -> Result<Ref<BLAS>> {
+auto BLAS::Create(const GraphicsContext &context, BLASPool *pool, const Ref<Graphics::Buffer> &vertices, const Ref<Graphics::Buffer> &indices,
+                  uint32_t vertexCount, uint32_t indexCount, uint32_t stride) -> Result<Ref<BLAS>> {
   CHECK_NULL(pool);
 
   std::lock_guard<std::mutex> lock(BVHManager::ScratchBufferMutex);
-
-  const auto *positionAttribute = mesh.GetVertexFormat().GetAttribute("POSITION");
-  ERR_ASSERT_MSG(positionAttribute != nullptr, "BLAS build requires a 'POSITION' vertex attribute");
 
   VkAccelerationStructureGeometryKHR geometry{};
   geometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
   geometry.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
   geometry.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
 
-  auto positionAddress = CHECK_RES(mesh.GetVertexBuffer(positionAttribute->binding)->GetDeviceAddress(context));
-  positionAddress += positionAttribute->offset;
+  auto positionAddress = CHECK_RES(vertices->GetDeviceAddress(context));
 
-  if (mesh.GetIndexBuffer() != nullptr && mesh.GetIndexCount() > 0) {
-    auto indexAddress = CHECK_RES(mesh.GetIndexBuffer()->GetDeviceAddress(context));
+  if (indices != nullptr && indexCount > 0) {
+    auto indexAddress = CHECK_RES(indices->GetDeviceAddress(context));
 
     geometry.geometry.triangles = {
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR,
-        .vertexFormat = positionAttribute->format,
+        .vertexFormat = VK_FORMAT_R32G32B32_SFLOAT,
         .vertexData =
             {
                 .deviceAddress = positionAddress,
             },
-        .vertexStride = mesh.GetVertexFormat().GetStride(positionAttribute->binding),
-        .maxVertex = mesh.GetVertexCount() - 1,
-        .indexType = mesh.GetIndexFormat(),
+        .vertexStride = stride,
+        .maxVertex = vertexCount - 1,
+        .indexType = VK_INDEX_TYPE_UINT32,
         .indexData =
             {
                 .deviceAddress = indexAddress,
@@ -128,20 +124,20 @@ auto BLAS::Create(const GraphicsContext &context, BLASPool *pool, const Mesh &me
   } else {
     geometry.geometry.triangles = {
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR,
-        .vertexFormat = positionAttribute->format,
+        .vertexFormat = VK_FORMAT_R32G32B32_SFLOAT,
         .vertexData =
             {
                 .deviceAddress = positionAddress,
             },
-        .vertexStride = mesh.GetVertexFormat().GetStride(positionAttribute->binding),
-        .maxVertex = mesh.GetVertexCount() - 1,
+        .vertexStride = stride,
+        .maxVertex = vertexCount - 1,
         .indexType = VK_INDEX_TYPE_NONE_KHR,
     };
   }
 
-  uint32_t primitiveCount = mesh.GetIndexCount() / 3;
-  if (mesh.GetIndexCount() == 0) {
-    primitiveCount = mesh.GetVertexCount() / 3;
+  uint32_t primitiveCount = indexCount / 3;
+  if (indexCount == 0) {
+    primitiveCount = vertexCount / 3;
   }
 
   VkAccelerationStructureBuildGeometryInfoKHR buildInfo{
@@ -164,14 +160,14 @@ auto BLAS::Create(const GraphicsContext &context, BLASPool *pool, const Mesh &me
   bvh->geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
   MeshData meshInfo;
 
-  meshInfo.vertexBuffer = mesh.GetVertexBuffer(positionAttribute->binding);
-  meshInfo.indexBuffer = mesh.GetIndexBuffer();
-  meshInfo.vertexCount = mesh.GetVertexCount();
-  meshInfo.indexCount = mesh.GetIndexCount();
-  meshInfo.indexFormat = mesh.GetIndexFormat();
-  meshInfo.vertexFormat = positionAttribute->format;
-  meshInfo.vertexStride = mesh.GetVertexFormat().GetStride(positionAttribute->binding);
-  meshInfo.vertexOffset = positionAttribute->offset;
+  meshInfo.vertexBuffer = vertices;
+  meshInfo.indexBuffer = indices;
+  meshInfo.vertexCount = vertexCount;
+  meshInfo.indexCount = indexCount;
+  meshInfo.indexFormat = VK_INDEX_TYPE_UINT32;
+  meshInfo.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+  meshInfo.vertexStride = stride;
+  meshInfo.vertexOffset = 0;
   bvh->geometryInfo = meshInfo;
 
   auto info = pool->Allocate(context, sizeInfo.accelerationStructureSize);
@@ -219,11 +215,11 @@ auto BLAS::Create(const GraphicsContext &context, BLASPool *pool, const Mesh &me
 
   scratchBuffer->MarkUse();
 
-  std::vector<VkBuffer> reads{mesh.GetVertexBuffer()->handle, scratchBuffer->handle};
+  std::vector<VkBuffer> reads{vertices->handle, scratchBuffer->handle};
   std::vector<VkBuffer> writes{bvh->accelerationStructureBuffer->handle, scratchBuffer->handle};
 
-  if (mesh.GetIndexBuffer() != nullptr) {
-    reads.emplace_back(mesh.GetIndexBuffer()->handle);
+  if (indices != nullptr) {
+    reads.emplace_back(indices->handle);
   }
 
   CHECK_ERR(cmdBuffer->BuildAccelerationStructuresKHR(1, &buildInfo, &rangePtr, reads.size(), reads.data(), writes.size(), writes.data()));
