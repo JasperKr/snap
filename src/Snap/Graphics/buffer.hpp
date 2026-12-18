@@ -52,8 +52,6 @@ struct BufferReadback : Object { // NOLINT
 
   VkBuffer stagingBuffer;
   VmaAllocation stagingMemory;
-
-  ~BufferReadback() override;
 };
 
 auto FlushBufferUploads(const struct GraphicsContext &context) -> Error;

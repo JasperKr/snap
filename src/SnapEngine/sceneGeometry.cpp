@@ -1,8 +1,8 @@
 #include "sceneGeometry.hpp"
+#include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Modules/Helpers/utils.hpp"
 #include "Modules/Math/vector.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "meshoptimizer.h"
 #include <array>
@@ -54,7 +54,7 @@ auto Renderer::SceneGeometry::Initialize(const Graphics::GraphicsContext &contex
 
   Graphics::BufferCreationInfo countInfo = {
       .size = sizeof(uint32_t) * (2 + 6 + 6),
-      .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+      .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
       .persistentMapping = false,
@@ -330,7 +330,7 @@ auto SceneGeometry::AllocateMesh(const Graphics::GraphicsContext &context, const
 
 #ifndef NDEBUG
 auto SceneGeometry::StartReadback(const Graphics::GraphicsContext &context) -> Error {
-  auto readback = CHECK_RES(DrawBuffers.DebugInfo->Readback(context, 0, sizeof(SceneGeometry::RenderDebugInfo)));
+  const auto &readback = CHECK_RES(DrawBuffers.DebugInfo->Readback(context, 0, sizeof(SceneGeometry::RenderDebugInfo)));
   DrawBuffers.debugInfoReadbacks.emplace_back(readback);
 
   CHECK_ERR(DrawBuffers.DebugInfo->Clear(context, 0, 0, sizeof(SceneGeometry::RenderDebugInfo)));

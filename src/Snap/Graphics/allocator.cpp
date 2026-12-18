@@ -1,6 +1,5 @@
 #include "allocator.hpp"
 #include "Modules/Helpers/utils.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include <algorithm>
 #include <cassert>

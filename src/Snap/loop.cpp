@@ -341,19 +341,14 @@ auto MainLoop(const std::vector<std::string> &arguments) -> Error {
   lua_close(state);
 
   PrintInfo("Deinitializing threading module...");
-
   Threading::UnloadModule();
-
-  PrintInfo("Unloading shader modules...");
-
-  PrintInfo("Destroying graphics context...");
 
   PrintInfo("Texture memory: {} bytes", Graphics::Texture::TotalAllocatedMemory.load());
   PrintInfo("Buffer memory: {} bytes", Graphics::Buffer::TotalAllocatedMemory.load());
 
   Graphics::Deinitialize(context);
 
-  PrintInfo("App shutdown complete.");
+  PrintInfo("Shutdown complete.");
 
   return mainLoopResult;
 }

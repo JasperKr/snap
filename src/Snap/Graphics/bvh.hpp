@@ -49,6 +49,7 @@ public:
   auto Allocate(const GraphicsContext &context, VkDeviceSize size) -> Result<AllocationInfo>;
   auto DeAllocate(VkDeviceSize address) -> Error;
   auto DeInitialize() -> void;
+  auto Initialize() -> void;
 
 private:
   static constexpr VkDeviceSize EntrySize = Units::Memory::MiBToBytes(64);
@@ -56,6 +57,7 @@ private:
   static constexpr VkDeviceSize ChunkSize = EntrySize / 256;
 
   auto CreateEntry(const GraphicsContext &context) -> Error;
+  bool isInitialized = false;
 };
 
 struct BVHManager {
@@ -111,7 +113,7 @@ struct BLAS : Object, Identifiable {
 
     assert(pool != nullptr);
 
-    auto result = pool->DeAllocate(poolAddress);
+    // auto result = pool->DeAllocate(poolAddress);
   }
 
   static auto Create(const GraphicsContext &context, BLASPool *pool, const Ref<Graphics::Buffer> &vertices, const Ref<Graphics::Buffer> &indices,

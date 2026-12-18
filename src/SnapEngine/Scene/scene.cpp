@@ -1,6 +1,5 @@
 #include "scene.hpp"
 #include "Editor/editor.hpp"
-#include "Editor/graphicsDebugTools.hpp"
 #include "Graphics/buffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/draw.hpp"
@@ -18,7 +17,6 @@
 #include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/bindings.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/reflectBindings.hpp"
@@ -65,7 +63,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <flecs.h>
-#include <format>
 #include <imgui.h>
 #include <lua.hpp>
 #include <public/tracy/Tracy.hpp>

@@ -246,9 +246,7 @@ void Renderer::Deinitialize() {
 
   BlueNoiseTexture = nullptr;
   PMJ02bnSamples = nullptr;
-  // BLASPool.DeInitialize(); Deletes the pool before the objects, causes issues.
-  // It is valid never to destroy the pool as long as all objects are removed, no references will dangle.
-
+  BLASPool.DeInitialize();
   Geometry.Deinitialize();
 }
 
@@ -263,8 +261,6 @@ auto Renderer::NewFrame(const Graphics::GraphicsContext &context) -> Error {
   return {};
 }
 auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
-  PrintError("INITIALIZING");
-
   const size_t InitialMaterialBufferSize = 1024UL;
   const size_t InitialModelTransformBufferSize = 4096UL;
   const size_t InitialMeshBufferSize = 4096UL;
@@ -317,6 +313,8 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
 
   CHECK_ERR(ShaderManager.Preload());
   BLASPool = {};
+  BLASPool.Initialize();
+
   CHECK_ERR(VolumeManager.Initialize(context));
   CHECK_ERR(Geometry.Initialize(context));
 

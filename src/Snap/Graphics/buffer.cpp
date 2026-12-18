@@ -565,7 +565,9 @@ auto Buffer::Readback(const GraphicsContext &context,
     bufferReadback->data = Ref<Data::ByteData>::Make(uploadSize);
   }
 
-  auto readbackThread = std::thread([context, timelineValue, uploadSize, bufferReadback]() -> void {
+  auto readbackThread = std::thread([timelineValue, uploadSize, bufferReadback]() -> void {
+    auto &context = *GetCurrentGraphicsContext();
+
     {
       std::unique_lock<std::mutex> lock(Graphics::semaphoreManager.timelineCompletionMutex);
       Graphics::semaphoreManager.timelineCompletionCV.wait(lock, [&]() -> bool { return !Graphics::semaphoreManager.IsInUse(timelineValue); });
@@ -684,11 +686,4 @@ auto Buffer::GetAddress(const GraphicsContext &context, VkDescriptorType type, u
 
 std::atomic<VkDeviceSize> Buffer::TotalAllocatedMemory{};
 
-BufferReadback::~BufferReadback() {
-  if (stagingBuffer != nullptr) {
-    auto *ctx = GetCurrentGraphicsContext();
-    vmaUnmapMemory(ctx->vmaAllocator, stagingMemory);
-    vmaDestroyBuffer(ctx->vmaAllocator, stagingBuffer, stagingMemory);
-  }
-}
 } // namespace Graphics

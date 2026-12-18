@@ -115,6 +115,9 @@ auto SemaphoreManager::Deinitialize(GraphicsContext &context) -> void {
     vkDestroySemaphore(context.device, semaphore, GetAllocationCallbacks());
     semaphore = VK_NULL_HANDLE;
   }
+
+  uncompletedTimelineValues.clear();
+  timelineCompletionCV.notify_all();
 }
 
 } // namespace Graphics

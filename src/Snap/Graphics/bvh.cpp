@@ -170,22 +170,22 @@ auto BLAS::Create(const GraphicsContext &context, BLASPool *pool, const Ref<Grap
   meshInfo.vertexOffset = 0;
   bvh->geometryInfo = meshInfo;
 
-  auto info = pool->Allocate(context, sizeInfo.accelerationStructureSize);
+  const auto &info = CHECK_RES(pool->Allocate(context, sizeInfo.accelerationStructureSize));
 
   // Create AS storage buffer
-  bvh->accelerationStructureBuffer = info->buffer;
+  bvh->accelerationStructureBuffer = info.buffer;
 
   // Create VkAccelerationStructureKHR
   VkAccelerationStructureCreateInfoKHR asCreateInfo{
       .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR,
       .buffer = bvh->accelerationStructureBuffer->handle,
-      .offset = info->offset,
+      .offset = info.offset,
       .size = sizeInfo.accelerationStructureSize,
       .type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
   };
 
-  bvh->poolAddress = info->deviceAddress;
-  bvh->poolOffset = info->offset;
+  bvh->poolAddress = info.deviceAddress;
+  bvh->poolOffset = info.offset;
   bvh->pool = pool;
 
   {
@@ -282,22 +282,22 @@ auto BLAS::Create(const GraphicsContext &context, BLASPool *pool, const Ref<Buff
       .aabbCount = count,
   };
 
-  auto info = pool->Allocate(context, sizeInfo.accelerationStructureSize);
+  const auto &info = CHECK_RES(pool->Allocate(context, sizeInfo.accelerationStructureSize));
 
   // Create AS storage buffer
-  bvh->accelerationStructureBuffer = info->buffer;
+  bvh->accelerationStructureBuffer = info.buffer;
 
   // Create VkAccelerationStructureKHR
   VkAccelerationStructureCreateInfoKHR asCreateInfo{
       .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR,
       .buffer = bvh->accelerationStructureBuffer->handle,
-      .offset = info->offset,
+      .offset = info.offset,
       .size = sizeInfo.accelerationStructureSize,
       .type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
   };
 
-  bvh->poolAddress = info->deviceAddress;
-  bvh->poolOffset = info->offset;
+  bvh->poolAddress = info.deviceAddress;
+  bvh->poolOffset = info.offset;
   bvh->pool = pool;
 
   {
@@ -1201,6 +1201,10 @@ auto BLASPool::Allocate(const GraphicsContext &context, VkDeviceSize size) -> Re
 }
 
 auto BLASPool::DeAllocate(VkDeviceSize address) -> Error {
+  if (!isInitialized) {
+    return {};
+  }
+
   for (auto &entry : entries) {
     // Within the address range of the buffer
     if (address >= entry.deviceAddress && address < (entry.deviceAddress + EntrySize)) {
@@ -1239,5 +1243,10 @@ auto BLASPool::CreateEntry(const GraphicsContext &context) -> Error {
   return {};
 }
 
-auto BLASPool::DeInitialize() -> void { entries.clear(); }
+auto BLASPool::DeInitialize() -> void {
+  entries.clear();
+  isInitialized = false;
+}
+
+auto BLASPool::Initialize() -> void { isInitialized = true; }
 } // namespace Graphics

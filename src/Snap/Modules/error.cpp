@@ -400,13 +400,14 @@ auto Error::Create(const std::string &message, ErrorCode code, ErrorLevel level)
     return Error(message, "", code);
   }
 
+  Error err = Error(message, GetStackTrace(level), code);
+
 #if defined(LOG_ERRORS)
   if (code < 0) {
-    PrintError("{}", message);
+    PrintError("{}", err.ToString());
   }
 #endif
 
-  Error err = Error(message, GetStackTrace(level), code);
   return err;
 }
 
