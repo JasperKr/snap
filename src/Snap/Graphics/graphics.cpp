@@ -3,6 +3,7 @@
 #include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
 #include "Graphics/allocations.hpp"
 #include "Graphics/bvh.hpp"
+#include "Graphics/commandContext.hpp"
 #include "Graphics/descriptorHeap.hpp"
 #include "Graphics/deviceSettings.hpp"
 #include "Graphics/graphicsContext.hpp"
@@ -19,6 +20,7 @@
 #include "SDL3/SDL_hints.h"
 #include "SDL3/SDL_init.h"
 #include "SDL3/SDL_vulkan.h"
+#include "commandContextPool.hpp"
 
 #include "vulkan/vulkan_core.h"
 #include <algorithm>
@@ -41,8 +43,6 @@ GraphicsContext *g_ctx = nullptr;
 
 thread_local std::string ContextDebugname{};
 
-std::vector<VkCommandPool> CommandPools{};
-std::mutex CommandPoolsMutex{};
 SemaphoreManager semaphoreManager{};
 
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
@@ -423,20 +423,13 @@ static auto CreateDevice(GraphicsContext &context, const DeviceSettings &setting
   return Error::Success();
 }
 
-auto GetThreadContext() -> ThreadContext & {
-  thread_local ThreadContext threadContext;
-  return threadContext;
-}
-
 // May be null
 auto GetVirtualCommandBuffer() -> VirtualCommandBuffer * {
-  const auto &threadContext = GetThreadContext();
-  return threadContext.commandBuffer;
-}
+  if (GetCurrentCommandContext() != nullptr) {
+    return GetCurrentCommandContext()->CommandBuffer.get();
+  }
 
-auto GetVkCommandBuffer() -> VkCommandBuffer {
-  const auto &threadContext = GetThreadContext();
-  return threadContext.workingCommandBuffer;
+  return nullptr;
 }
 
 static auto CreateSemaphores(GraphicsContext &context) -> Error {
@@ -491,22 +484,23 @@ static auto CreateVmaAllocator(GraphicsContext &context) -> Error {
   return Error::Success();
 }
 
-inline auto CreateCommandPool(ThreadContext &tcontext) -> Error {
+inline auto CreateCommandPool(GraphicsContext &context, uint32_t queueFamily) -> Error {
+  ERR_ASSERT(!context.commandPools.contains(queueFamily));
+
   VkCommandPoolCreateInfo poolInfo = {};
   poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-  poolInfo.queueFamilyIndex = tcontext.queueFamily;
+  poolInfo.queueFamilyIndex = queueFamily;
   poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
 
   {
     std::lock_guard<std::mutex> lock(Graphics::GraphicsContext::mutexes.device);
-    CHECK_NEW_ERR(vkCreateCommandPool(tcontext.graphicsContext->device,
-                                      &poolInfo, GetAllocationCallbacks(),
-                                      &tcontext.commandPool));
-  }
+    VkCommandPool pool = VK_NULL_HANDLE;
 
-  {
-    std::lock_guard<std::mutex> lock(CommandPoolsMutex);
-    CommandPools.emplace_back(tcontext.commandPool);
+    CHECK_NEW_ERR(vkCreateCommandPool(context.device,
+                                      &poolInfo, GetAllocationCallbacks(),
+                                      &pool));
+
+    context.commandPools.emplace(queueFamily, pool);
   }
 
   return Error::Success();
@@ -533,7 +527,7 @@ auto Initialize(GraphicsContext &context, Window::WindowContext &wcontext,
     return Error::Create(SDL_GetError());
   }
 
-  SDL_Window *window = CHECK_NULL(SDL_CreateWindow(
+  SDL_Window *window = CK_NULL_MOVE(SDL_CreateWindow(
       wcontext.initialSettings.title.c_str(), wcontext.initialSettings.width,
       wcontext.initialSettings.height,
       SDL_WINDOW_VULKAN | wcontext.initialSettings.GetSDLWindowFlags()));
@@ -550,7 +544,7 @@ auto Initialize(GraphicsContext &context, Window::WindowContext &wcontext,
 
   Uint32 extCount = 0;
   const char *const *extensions =
-      CHECK_NULL(SDL_Vulkan_GetInstanceExtensions(&extCount));
+      CK_NULL_MOVE(SDL_Vulkan_GetInstanceExtensions(&extCount));
 
   std::vector<const char *> extensionList;
 
@@ -590,16 +584,18 @@ auto Initialize(GraphicsContext &context, Window::WindowContext &wcontext,
   CHECK_ERR(FindPhysicalDevice(context));
   CHECK_ERR(FindQueueFamilies(context));
 
-  auto *windowContext = CHECK_NULL(Window::GetWindowContext());
+  auto *windowContext = CK_NULL_MOVE(Window::GetWindowContext());
 
   CHECK_ERR(CreateDevice(context, deviceSettings));
   PrintDebug("called: CreateDevice...");
   CHECK_ERR(CreateVmaAllocator(context));
   PrintDebug("called: CreateVmaAllocator...");
 
-  GetThreadContext().graphicsContext = &context;
 
-  CHECK_ERR(CreateCommandPool(GetThreadContext()));
+  CHECK_ERR(CreateCommandPool(context, context.graphicsQueueFamily));
+  if (context.computeQueueFamily != UINT32_MAX) { CHECK_ERR(CreateCommandPool(context, context.computeQueueFamily)); }
+  if (context.transferQueueFamily != UINT32_MAX) {CHECK_ERR(CreateCommandPool(context, context.transferQueueFamily)); }
+
   PrintDebug("called: CreateCommandPool...");
   CHECK_ERR(CreateSemaphores(context));
   PrintDebug("called: CreateSemaphores...");
@@ -618,7 +614,7 @@ void Deinitialize(GraphicsContext &context) {
     vkDeviceWaitIdle(context.device);
   }
 
-  Graphics::UploadBuffers.clear();
+  CommandContextPool::GetInstance().DeInitialize();
 
   // Graphics::Barrier::ResetModule();
   Graphics::UnloadShaderModule(context);
@@ -649,11 +645,10 @@ void Deinitialize(GraphicsContext &context) {
   }
 
   {
-    std::lock_guard<std::mutex> lock(CommandPoolsMutex);
-    for (auto &pool : CommandPools) {
-      vkDestroyCommandPool(context.device, pool, GetAllocationCallbacks());
+    for (auto &pool : context.commandPools) {
+      vkDestroyCommandPool(context.device, pool.second, GetAllocationCallbacks());
     }
-    CommandPools.clear();
+    context.commandPools.clear();
   }
 
   vkDestroyDevice(context.device, GetAllocationCallbacks());
@@ -665,50 +660,6 @@ void Deinitialize(GraphicsContext &context) {
   SDL_Quit();
 
   context.sdlWindow = nullptr;
-}
-
-auto BeginSingleTimeCommands(const GraphicsContext &context)
-    -> VkCommandBuffer {
-  VkCommandBufferAllocateInfo allocInfo = {};
-  allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-  allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-
-  auto &tcontext = GetThreadContext();
-
-  allocInfo.commandPool = tcontext.commandPool;
-  allocInfo.commandBufferCount = 1;
-
-  VkCommandBuffer commandBuffer = nullptr;
-  {
-    std::lock_guard<std::mutex> lock(Graphics::GraphicsContext::mutexes.device);
-    vkAllocateCommandBuffers(context.device, &allocInfo, &commandBuffer);
-  }
-
-  VkCommandBufferBeginInfo beginInfo = {};
-  beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-  beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-
-  vkBeginCommandBuffer(commandBuffer, &beginInfo);
-
-  return commandBuffer;
-}
-
-auto EndSingleTimeCommands(const GraphicsContext &context,
-                           VkCommandBuffer commandBuffer) -> void {
-  vkEndCommandBuffer(commandBuffer);
-
-  VkSubmitInfo submitInfo = {};
-  submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-  submitInfo.commandBufferCount = 1;
-  submitInfo.pCommandBuffers = &commandBuffer;
-
-  auto &tcontext = GetThreadContext();
-
-  vkQueueSubmit(context.queues.at(tcontext.queueFamily), 1, &submitInfo,
-                VK_NULL_HANDLE);
-  vkQueueWaitIdle(context.queues.at(tcontext.queueFamily));
-
-  vkFreeCommandBuffers(context.device, tcontext.commandPool, 1, &commandBuffer);
 }
 
 void SetCurrentGraphicsContext(GraphicsContext *ctx) { g_ctx = ctx; }

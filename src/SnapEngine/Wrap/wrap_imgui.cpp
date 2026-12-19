@@ -12,11 +12,9 @@
 #include "Modules/Math/vector.hpp"
 #include "Modules/Peripherals/keyboard.hpp"
 #include "Modules/Peripherals/mouse.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/imageData.hpp"
 #include "Modules/object.hpp"
-#include "Modules/timer.hpp"
 #include "SDL3/SDL_keyboard.h"
 #include "Wrap/wrap.hpp"
 #include "imgui.h"
@@ -24,11 +22,9 @@
 #include "style.hpp"
 #include "vulkan/vulkan_core.h"
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <functional>
 #include <mutex>
 #include <span>
 #include <unordered_map>
@@ -284,8 +280,7 @@ inline auto DrawTemporaryCommandLists(const Graphics::GraphicsContext &context, 
         };
         Graphics::RenderState::SetScissor(&scissorRect);
 
-        auto *texture = // NOLINTNEXTLINE
-            CHECK_NULL(reinterpret_cast<Graphics::Texture *>(pcmd.GetTexID()));
+        auto *texture = CK_NULL_MOVE(reinterpret_cast<Graphics::Texture *>(pcmd.GetTexID())); // NOLINT
 
         auto texRef = Ref<Graphics::Texture>(texture);
         CHECK_ERR(Engine::Gui::ImGuiShaderRGBA8->Send(context, "MainTexture", texRef));

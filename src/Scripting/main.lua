@@ -9,7 +9,7 @@ local events = snap.thread.newChannel()
 local threadToMainEvents = snap.thread.newChannel()
 local scene = snap.scene.newScene("Main")
 
-snap.graphics.acquireGraphics("load")
+snap.graphics.acquireCommandContext("Graphics")
 snap.renderer.initialize()
 
 local thread = snap.thread.newThread("src/Scripting/thread.lua", "Render thread 1")
@@ -98,7 +98,7 @@ function snap.draw()
   table.clear(commandBuffers)
 
   if firstFrame then
-    table.insert(commandBuffers, snap.graphics.submitGraphics())
+    table.insert(commandBuffers, snap.graphics.submitCommands())
     firstFrame = false
   end
 

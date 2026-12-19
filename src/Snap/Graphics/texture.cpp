@@ -3,11 +3,11 @@
 #include "Graphics/allocations.hpp"
 
 #include "Graphics/buffer.hpp"
+#include "Graphics/commandContext.hpp"
 #include "Graphics/descriptorHeap.hpp"
 #include "Graphics/format.hpp"
 #include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
-#include "Graphics/renderThread.hpp"
 #include "Graphics/resource.hpp"
 #include "Graphics/snapshot.hpp"
 #include "Libraries/vma.hpp"
@@ -164,9 +164,7 @@ auto Texture::Create(const GraphicsContext &context, const TextureCreationInfo &
 
   texture->debugName = imageMemory->debugName;
 
-  const auto &config = Threading::GetGraphicsConfiguration();
-
-  texture->samplerDescription = config.defaultSamplerDescription;
+  texture->samplerDescription = GetCurrentCommandContext()->DefaultSamplerDescription;
 
   if (Image::IsIntegerFormat(imageMemory->format)) {
     texture->samplerDescription.minFilter = VK_FILTER_NEAREST;
@@ -311,9 +309,7 @@ auto Texture::Create(const GraphicsContext &context, Texture *parentTexture, VkI
   textureView->subresourceRange = range;
   textureView->viewType = viewType;
 
-  const auto &config = Threading::GetGraphicsConfiguration();
-
-  textureView->samplerDescription = config.defaultSamplerDescription;
+  textureView->samplerDescription = GetCurrentCommandContext()->DefaultSamplerDescription;
   textureView->imageMemory = parentTexture->imageMemory;
 
   textureView->viewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -404,8 +400,7 @@ auto Texture::FromFile(const GraphicsContext &context, const char *path, VkImage
   CHECK_ERR(texture->SetPixels(context, *imageData));
 
   if (mipmaps == TextureMipmapOption::Init && !Image::IsCompressedTexture(imageData->GetFormat())) {
-    auto &ctx = GetThreadContext();
-    CHECK_ERR(ctx.commandBuffer->MipmapTexture(texture.get()));
+    CHECK_ERR(GetVirtualCommandBuffer()->MipmapTexture(texture.get()));
   }
 
   return texture;
@@ -438,8 +433,7 @@ auto Texture::FromMemory(const GraphicsContext &context, Image::ImageData &image
   CHECK_ERR(texture->SetPixels(context, imageData, 0, 0));
 
   if (mipmaps == TextureMipmapOption::Init) {
-    auto &ctx = GetThreadContext();
-    CHECK_ERR(ctx.commandBuffer->MipmapTexture(texture.get()));
+    CHECK_ERR(GetVirtualCommandBuffer()->MipmapTexture(texture.get()));
   }
 
   return texture;
@@ -540,7 +534,7 @@ auto Texture::FromMemory(const GraphicsContext &context, const Image::Compressed
 
   CHECK_ERR(texture->UseAsTransferDst(context));
 
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(commandBuffer->CopyBufferToImage(buffer->handle, texture->imageMemory->image, VK_IMAGE_LAYOUT_GENERAL, copyRegions.size(), copyRegions.data()));
 
@@ -685,9 +679,8 @@ auto ImageMemory::TransitionLayout(const GraphicsContext &context, VkImageLayout
   if (commandBuffer != nullptr) {
     CHECK_ERR(commandBuffer->PipelineBarrier2(&dep));
   } else {
-    VkCommandBuffer cmdBuffer = CHECK_NULL(GetVkCommandBuffer());
-
-    vkCmdPipelineBarrier2(cmdBuffer, &dep);
+    CHECK_NULL(context.commandBuffer);
+    vkCmdPipelineBarrier2(context.commandBuffer, &dep);
   }
 
   state.currentLayout = layout;
@@ -838,7 +831,7 @@ inline auto WriteSimplifiedPixelData(const Ref<Texture> &texture, const Graphics
 
   CHECK_ERR(texture->UseAsTransferDst(context));
 
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(commandBuffer->CopyBufferToImage(buffer->handle, texture->imageMemory->image, VK_IMAGE_LAYOUT_GENERAL, 1, &region));
 
@@ -957,7 +950,7 @@ auto Texture::SetPixels(const GraphicsContext &context, const std::span<const ui
 
   CHECK_ERR(UseAsTransferDst(context));
 
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(commandBuffer->CopyBufferToImage(buffer->handle, imageMemory->image, VK_IMAGE_LAYOUT_GENERAL, 1, &region));
 
@@ -1216,7 +1209,7 @@ auto Texture::CopyTo(const GraphicsContext &context, Texture &dstTexture, CopyRe
                          "dimensions.");
   }
 
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(UseAsTransferSrc(context));
   CHECK_ERR(dstTexture.UseAsTransferDst(context));
@@ -1254,7 +1247,7 @@ auto Texture::CopyTo(const GraphicsContext &context, Buffer &dstBuffer, ToBuffer
   copyRegion.imageOffset = region.srcOffset;
   copyRegion.imageExtent = region.extent;
 
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(UseAsTransferSrc(context));
 

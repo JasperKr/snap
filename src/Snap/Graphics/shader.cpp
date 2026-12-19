@@ -597,7 +597,7 @@ auto Shader::ResolveKey(const ResourceKey &key) const -> Result<ResolvedKey> {
 auto Shader::Send(const ResourceKey &key, const std::span<const uint8_t> &data) const -> Error {
   ZoneScopedN("Shader::Send data span");
 
-  const auto &info = *CHECK_NULL(GetUniform(key));
+  const auto &info = *CK_NULL_MOVE(GetUniform(key));
 
   ERR_ASSERT(info.offset + data.size() <= uniformsSize);
   ERR_ASSERT(info.size == data.size());

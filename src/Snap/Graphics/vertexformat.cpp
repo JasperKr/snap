@@ -4,8 +4,6 @@
 namespace Graphics {
 
 auto VertexFormat::BindDynamicInputState(VirtualCommandBuffer *commandBuffer) const -> void {
-  auto &threadContext = GetThreadContext();
-
   const auto &bindings = GetBindings();
   const auto &attributes = GetVkAttributes2();
 

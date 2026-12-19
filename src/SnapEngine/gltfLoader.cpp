@@ -3,6 +3,7 @@
 #include "Graphics/bvh.hpp"
 #include "Graphics/format.hpp"
 #include "Graphics/graphicsContext.hpp"
+#include "Graphics/sampler.hpp"
 #include "Graphics/texture.hpp"
 #include "Graphics/vertexformat.hpp"
 #include "Modules/Math/vector.hpp"
@@ -220,6 +221,92 @@ inline auto LoadDataSource(const fastgltf::Asset &asset, const std::string_view 
   return std::span<uint8_t>();
 }
 
+inline auto FastGltfSamplerToSamplerDescription(const fastgltf::Sampler &sampler) {
+  Graphics::SamplerDescription description;
+
+  if (sampler.minFilter.has_value()) {
+    switch (sampler.minFilter.value()) {
+    case fastgltf::Filter::Nearest: {
+      description.minFilter = VK_FILTER_NEAREST;
+      break;
+    }
+    case fastgltf::Filter::Linear: {
+      description.minFilter = VK_FILTER_LINEAR;
+      break;
+    }
+    case fastgltf::Filter::NearestMipMapNearest: {
+      description.minFilter = VK_FILTER_NEAREST;
+      description.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+      break;
+    }
+    case fastgltf::Filter::LinearMipMapNearest: {
+      description.minFilter = VK_FILTER_LINEAR;
+      description.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+      break;
+    }
+    case fastgltf::Filter::NearestMipMapLinear: {
+      description.minFilter = VK_FILTER_NEAREST;
+      description.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+      break;
+    }
+    case fastgltf::Filter::LinearMipMapLinear: {
+      description.minFilter = VK_FILTER_LINEAR;
+      description.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+      break;
+    }
+    }
+  }
+
+  if (sampler.magFilter.has_value()) {
+    switch (sampler.magFilter.value()) {
+    case fastgltf::Filter::NearestMipMapLinear:
+    case fastgltf::Filter::NearestMipMapNearest:
+    case fastgltf::Filter::Nearest: {
+      description.magFilter = VK_FILTER_NEAREST;
+      break;
+    }
+    case fastgltf::Filter::LinearMipMapLinear:
+    case fastgltf::Filter::LinearMipMapNearest:
+    case fastgltf::Filter::Linear: {
+      description.magFilter = VK_FILTER_LINEAR;
+      break;
+    }
+    }
+  }
+
+  switch (sampler.wrapS) {
+  case fastgltf::Wrap::ClampToEdge: {
+    description.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    break;
+  }
+  case fastgltf::Wrap::MirroredRepeat: {
+    description.addressModeU = VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+    break;
+  }
+  case fastgltf::Wrap::Repeat: {
+    description.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    break;
+  }
+  }
+
+  switch (sampler.wrapT) {
+  case fastgltf::Wrap::ClampToEdge: {
+    description.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    break;
+  }
+  case fastgltf::Wrap::MirroredRepeat: {
+    description.addressModeV = VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+    break;
+  }
+  case fastgltf::Wrap::Repeat: {
+    description.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    break;
+  }
+  }
+
+  return description;
+}
+
 inline auto LoadTexture(const Graphics::GraphicsContext &context, const fastgltf::Asset &asset, const std::string_view &basePath,
                         const fastgltf::TextureInfo &gltfTexture) -> Result<Ref<Graphics::Texture>> {
   ZoneScoped;
@@ -253,7 +340,8 @@ inline auto LoadTexture(const Graphics::GraphicsContext &context, const fastgltf
   }
 
   textureRef->SetLodRange(0.0F, (float)textureRef->GetMipmapCount() - 1);
-  textureRef->SetFilter(VK_FILTER_LINEAR, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR);
+  textureRef->samplerDescription = FastGltfSamplerToSamplerDescription(sampler);
+  textureRef->samplerDirty = true;
 
   if (TextureCache.size() <= gltfTexture.textureIndex) {
     TextureCache.resize(gltfTexture.textureIndex + 100UL); // NOLINT
@@ -779,10 +867,7 @@ inline auto LoadVertexData(const fastgltf::Asset &asset, const fastgltf::Primiti
     return Error::Unexpected("Primitive has no attributes.");
   }
 
-  // Determine vertex count from first accessor.
   const size_t vertexCount = asset.accessors.at(primitive.attributes.begin()->accessorIndex).count;
-  PrintInfo("VTX CNT: {}", vertexCount);
-
   std::vector<VertexData> result(vertexCount);
 
   for (const auto &[semantic, accessorIndex] : primitive.attributes) {
@@ -1255,14 +1340,10 @@ auto LoadGltfModel(Graphics::GraphicsContext &context, const std::string &path, 
   std::for_each(std::execution::par, indices2.begin(), indices2.end(), [&](const auto &index) -> auto {
     std::pair<MeshVertexDataLoadInfo, MeshLoadInfo> &infoPair = loadInfos.at(index);
 
-    PrintInfo("Loading mesh data: {}", infoPair.second.Name);
-
     auto error = LoadMeshVertexData(infoPair.first, infoPair.second);
     if (error.IsError()) {
       loadError = error;
     }
-
-    PrintInfo("Clusterizing mesh: {}", infoPair.second.Name);
 
     LoadMeshClusters(infoPair.second);
   });

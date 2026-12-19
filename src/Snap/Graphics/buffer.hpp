@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Graphics/graphicsState.hpp"
 #include "Libraries/vma.hpp"
 #include "Modules/bytedata.hpp"
 #include "Modules/error.hpp"
@@ -13,10 +12,11 @@
 #include <span>
 #include <string>
 #include <unordered_map>
-#include <vector>
 
 #include "vulkan/vulkan_core.h"
 namespace Graphics {
+
+struct GraphicsContext;
 
 struct BufferCreationInfo {
   VkDeviceSize size{};
@@ -53,8 +53,6 @@ struct BufferReadback : Object { // NOLINT
   VkBuffer stagingBuffer;
   VmaAllocation stagingMemory;
 };
-
-auto FlushBufferUploads(const struct GraphicsContext &context) -> Error;
 
 static const Type LuaInternalBufferType = Type("InternalBuffer");
 
@@ -199,10 +197,5 @@ struct Buffer : Object, Identifiable {
 
   [[nodiscard]] auto GetDeviceAddress(const GraphicsContext &context) const -> Result<VkDeviceAddress>;
 };
-
-// NOLINTBEGIN
-extern thread_local std::vector<Ref<Buffer>> UploadBuffers;
-extern thread_local std::array<size_t, FRAMES_IN_FLIGHT> UploadBufferOffsets;
-// NOLINTEND
 
 } // namespace Graphics

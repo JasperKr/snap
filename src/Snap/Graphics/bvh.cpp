@@ -664,7 +664,7 @@ auto BLAS::Compact(const GraphicsContext &context) -> Error {
     CHECK_NEW_ERR(vkCreateQueryPool(context.device, &queryPoolCreateInfo, GetAllocationCallbacks(), &queryPool));
   }
 
-  auto *commandbuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandbuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(commandbuffer->ResetQueryPool(queryPool, 0, 1));
   CHECK_ERR(commandbuffer->WriteAccelerationStructuresPropertiesKHR(1, &accelerationStructure, VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR,
@@ -759,7 +759,7 @@ auto BLAS::FinalizeCompaction(const GraphicsContext &context, VkDeviceSize compa
       .mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR,
   };
 
-  auto *commandbuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandbuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(commandbuffer->CopyAccelerationStructureKHR(&copyInfo));
 

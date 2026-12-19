@@ -1,6 +1,6 @@
 #include "Graphics/semaphoreManager.hpp"
 #include "Graphics/allocations.hpp"
-#include "Graphics/graphics.hpp"
+#include "Graphics/commandContext.hpp"
 #include "Graphics/graphicsContext.hpp"
 
 #include "Modules/Helpers/utils.hpp"
@@ -18,13 +18,14 @@
 namespace Graphics {
 
 auto SemaphoreManager::GetSemaphoreValue() -> uint64_t {
-  auto value = GetThreadContext().timelineValue;
-  assert(value != 0);
-  return value;
+  if (Graphics::GetDeferredDestructionAllowed()) {
+    return GetCurrentCommandContext()->CommandTimelineValue;
+  }
+
+  return 0;
 }
 
 auto SemaphoreManager::GetCompletedSemaphoreValue() const -> uint64_t { return gpuCompletedTimelineValue; }
-
 auto SemaphoreManager::NewSemaphoreValue() -> uint64_t {
   // Add 1 to allow for easy invalid value check
   auto value = currentCPUTimelineValue.fetch_add(1) + 1;

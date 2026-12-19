@@ -11,6 +11,7 @@
 
 #include "texture.hpp"
 #include "vulkan/vulkan_core.h"
+#include <unordered_map>
 #include <vulkan/vulkan.h>
 
 namespace Graphics {
@@ -70,6 +71,12 @@ struct GraphicsContext {
   uint64_t currentFrame;
   uint32_t frameIndex;
   uint32_t swapchainImageIndex;
+
+  // Queue family -> Command pool
+  std::unordered_map<uint32_t, VkCommandPool> commandPools;
+
+  // Command buffer while serializing virtual command buffers
+  mutable VkCommandBuffer commandBuffer;
 
   bool currentlyReordering = false;
 };

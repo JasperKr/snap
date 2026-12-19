@@ -4,6 +4,7 @@
 #include "Graphics/FrameGraph/recordingState.hpp"
 #include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
 #include "Graphics/FrameGraph/virtualState.hpp"
+#include "Graphics/commandContext.hpp"
 #include "Graphics/graphics.hpp"
 #include "Graphics/renderState.hpp"
 #include "Libraries/vma.hpp"
@@ -231,14 +232,14 @@ auto DrawState::Initialize(CommandType type) -> Error {
   }
 
   const auto &context = *GetCurrentGraphicsContext();
-  auto &buffer = GetGlobalUniformBuffer(context.frameIndex);
-  auto offset = buffer.GetOffset();
+  auto &buffer = GetCurrentCommandContext()->UniformsBuffer;
+  auto offset = buffer->GetOffset();
 
   ERR_ASSERT(offset < UINT32_MAX);
   assert(shader->GetState().uniforms.size() == shader->uniformsSize);
-  CHECK_ERR(buffer.Write(context, shader->GetState().uniforms));
+  CHECK_ERR(buffer->Write(context, shader->GetState().uniforms));
 
-  uboAddress = CHECK_RES(buffer.GetBuffer()->GetAddress(context, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, offset, shader->uniformsSize));
+  uboAddress = CHECK_RES(buffer->GetBuffer()->GetAddress(context, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, offset, shader->uniformsSize));
 
   return {};
 }

@@ -1,4 +1,5 @@
 #include "thread.hpp"
+#include "Graphics/commandContext.hpp"
 #include "Graphics/graphics.hpp"
 #include "Graphics/renderThread.hpp"
 #include "Modules/console.hpp"
@@ -121,7 +122,7 @@ auto Thread::Run(Thread *thread, const std::vector<LuaWrap::Data::LuaType> &laun
   }
 
   // Stop rendering if still active (crashed or user error, for example)
-  if (Graphics::Threading::CurrentRenderThreadInfo.get() != nullptr) {
+  if (Graphics::GetCurrentCommandContext() != nullptr) {
     PrintWarning("thread was still rendering when exiting.");
   }
 

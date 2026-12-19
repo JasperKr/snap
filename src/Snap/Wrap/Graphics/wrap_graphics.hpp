@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Graphics/renderThread.hpp"
+#include "Graphics/commandContext.hpp"
 #include "Wrap/Graphics/wrap_buffer.hpp"
 #include "Wrap/Graphics/wrap_mesh.hpp"
 #include "Wrap/Graphics/wrap_rendertarget.hpp"
@@ -46,7 +46,7 @@ auto wrap_GetWidth(lua_State *state) -> int;
 auto wrap_GetHeight(lua_State *state) -> int;
 auto wrap_GetDimensions(lua_State *state) -> int;
 
-auto wrap_AcquireCommandBuffer(lua_State *state) -> int;
+auto wrap_AcquireCommandContext(lua_State *state) -> int;
 auto wrap_SubmitCommandBuffer(lua_State *state) -> int;
 
 auto wrap_CopyBuffer(lua_State *state) -> int;
@@ -101,8 +101,8 @@ static const std::vector<luaL_Reg> GraphicsLib = {
     {"getWidth", wrap_GetWidth},
     {"getHeight", wrap_GetHeight},
     {"getDimensions", wrap_GetDimensions},
-    {"acquireGraphics", wrap_AcquireCommandBuffer},
-    {"submitGraphics", wrap_SubmitCommandBuffer},
+    {"acquireCommandContext", wrap_AcquireCommandContext},
+    {"submitCommands", wrap_SubmitCommandBuffer},
     {"readbackBuffer", Buffer::wrap_Readback},
     {"copyBuffer", wrap_CopyBuffer},
     {"copyTexture", wrap_CopyTexture},
@@ -132,7 +132,7 @@ extern "C" inline auto luaopen_graphics(lua_State *state) -> int {
 
   };
 
-  LuaWrap::RegisterLuaType(state, ::Graphics::Threading::RenderThreadInfo::GetType(), {});
+  LuaWrap::RegisterLuaType(state, ::Graphics::CommandContext::GetType(), {});
 
   RegisterLuaModule(state, module);
   return 1;

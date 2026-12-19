@@ -17,9 +17,9 @@ extern std::atomic<int> UniformBufferObjectCount;
 
 namespace Graphics {
 
-struct FrameUniformBufferObject {
+struct CommandUniformsBuffer {
 public:
-  static auto Create(GraphicsContext &context) -> Result<FrameUniformBufferObject>;
+  static auto Create(const GraphicsContext &context) -> Result<CommandUniformsBuffer>;
 
   auto Write(const GraphicsContext &context, const std::span<const uint8_t> &data) -> Error;
 
@@ -39,10 +39,5 @@ private:
 
   size_t uboAlignment;
 };
-
-extern thread_local std::vector<FrameUniformBufferObject> ThreadUniformBuffers; // NOLINT
-auto InitializeUniformBufferModule(GraphicsContext &context) -> Error;
-auto GetGlobalUniformBuffer(uint32_t frameIndex) -> FrameUniformBufferObject &;
-auto DeInitializeUniformBufferModule(GraphicsContext &context) -> void;
 
 } // namespace Graphics

@@ -108,7 +108,42 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     system.run();
   }
 
-  CHECK_ERR(finalizePreRenderUploads());
+  // auto &tctx = GetThreadContext();
+
+  // if (context.computeQueueFamily != UINT32_MAX) {
+  //   tctx.cmdBuffers.emplace_back(tctx.commandBuffer);
+
+  //   thread_local ::Graphics::VirtualCommandBuffer commandBuffer{};
+
+  //   if (!commandBuffer.initialized) {
+  //     commandBuffer.threadInfo.Initialize(&commandBuffer);
+  //     commandBuffer.initialized = true;
+  //   }
+
+  //   commandBuffer.Reset();
+  //   commandBuffer.queueFamily = context.graphicsQueueFamily;
+
+  //   tctx.commandBuffer = &commandBuffer;
+  // }
+
+  CHECK_ERR(UpdateBLASesAndTLASInstances());
+  CHECK_ERR(FinalizePreRenderUploads());
+
+  // if (context.computeQueueFamily != UINT32_MAX) {
+  //   tctx.cmdBuffers.emplace_back(tctx.commandBuffer);
+
+  //   thread_local ::Graphics::VirtualCommandBuffer commandBuffer{};
+
+  //   if (!commandBuffer.initialized) {
+  //     commandBuffer.threadInfo.Initialize(&commandBuffer);
+  //     commandBuffer.initialized = true;
+  //   }
+
+  //   commandBuffer.Reset();
+  //   commandBuffer.queueFamily = context.graphicsQueueFamily;
+
+  //   tctx.commandBuffer = &commandBuffer;
+  // }
 
   // Prepare model transform buffer
 
@@ -635,7 +670,86 @@ Scene::Scene(std::string name) : name(std::move(name)) {
     lastUpdateResult = camera.WriteToBuffer(cameraMatrices, transform);
   }));
 
-  preRender.emplace_back(
+  preRender.emplace_back(world.system<Geometry, LocalBounds>().kind(0).each([this](flecs::entity entity, Geometry &geometry, LocalBounds &bounds) -> auto {
+    [[unlikely]] if (lastUpdateResult.IsError()) { return; }
+
+    auto &renderer = Renderer::RendererInstance;
+
+    [[unlikely]]
+    if (geometry.dirty) {
+      geometry.dirty = false;
+
+      [[unlikely]]
+      if (geometry.meshIndex == UINT32_MAX) {
+        lastUpdateResult = Error::Create("Invalid mesh index");
+        return;
+      }
+
+      const auto *material = entity.try_get<Renderer::Material>();
+
+      auto &context = *GetCurrentGraphicsContext();
+      geometry.meshInfo.MaterialIndex = material != nullptr ? material->materialSSBOIndex : renderer.NoMaterial.materialSSBOIndex;
+      geometry.meshInfo.Bounds = Math::Vec4(bounds.SphereBounds.Center, bounds.SphereBounds.Radius);
+
+      auto span = std::span<Renderer::GPUMesh>(&geometry.meshInfo, 1);
+
+      lastUpdateResult = renderer.MeshBuffer->GetBuffer()->SetData(context, span, geometry.meshIndex * renderer.MeshAllocator.itemSize);
+      [[unlikely]] if (lastUpdateResult.IsError()) { return; }
+    }
+  }));
+}
+
+auto Scene::FinalizePreRenderUploads() -> Error {
+  ZoneScopedN("Finalize pre render uploads");
+
+  auto &instance = Renderer::RendererInstance;
+  auto &buffers = instance.GetSceneLightBuffers();
+
+  auto &ctx = *GetCurrentGraphicsContext();
+  auto &renderer = Renderer::RendererInstance;
+
+  CHECK_ERR(BVHManagerInstance.Update(ctx));
+  CHECK_ERR(renderer.GetVolumeManager().Update(ctx));
+  if (!renderer.GetSceneTLAS()->GetInstances().empty()) {
+    CHECK_ERR(renderer.SceneNeedsTLASRebuild() ? renderer.GetSceneTLAS()->Rebuild(ctx) : renderer.GetSceneTLAS()->Refit(ctx));
+    renderer.SetSceneNeedsTLASRebuild(false);
+  }
+
+  CHECK_ERR(buffers.DirectionalLightsBuffer->GetBuffer()->SetData(ctx, buffers.DirectionalLightData));
+  CHECK_ERR(buffers.PointLightsBuffer->GetBuffer()->SetData(ctx, buffers.PointLightData));
+  CHECK_ERR(buffers.SpotLightsBuffer->GetBuffer()->SetData(ctx, buffers.SpotLightData));
+  CHECK_ERR(buffers.RectangleLightsBuffer->GetBuffer()->SetData(ctx, buffers.RectangleLightData));
+  CHECK_ERR(buffers.SphereLightsBuffer->GetBuffer()->SetData(ctx, buffers.SphereLightData));
+  CHECK_ERR(renderer.GetMaterialUploadManager().Flush(ctx));
+
+  return {};
+};
+
+auto Scene::UpdateBLASesAndTLASInstances() -> Error {
+  static auto updateVolumes = world.system<Volume>().kind(0).each([this](flecs::entity entity, Volume &volume) -> auto {
+    [[unlikely]] if (lastUpdateResult.IsError()) { return; }
+
+    auto &transform = entity.get_mut<Transform>();
+    const auto &worldMatrix = transform.GetWorldMatrix();
+    auto &ctx = *GetCurrentGraphicsContext();
+
+    auto &renderer = Renderer::RendererInstance;
+
+    static BoundingBox localBox = {
+        .Min = {-0.5, -0.5, -0.5},
+        .Max = {0.5, 0.5, 0.5},
+    };
+
+    BoundingBox worldBox{};
+
+    worldBox.Construct(transform, localBox);
+
+    lastUpdateResult = renderer.GetVolumeManager().UpdateInstance(ctx, volume.tlasIndex, volume, worldBox.Min, worldBox.Max);
+
+    [[unlikely]] if (lastUpdateResult.IsError()) { return; }
+  });
+
+  static auto updateModels =
       world.system<Geometry, Renderer::Material>().kind(0).each([this](flecs::entity entity, Geometry &geometry, Renderer::Material &material) -> auto {
         [[unlikely]] if (lastUpdateResult.IsError()) { return; }
 
@@ -668,81 +782,12 @@ Scene::Scene(std::string name) : name(std::move(name)) {
             renderer.GetSceneTLAS()->UpdateInstanceFlags(geometry.tlasIndex, flags);
           }
         }
-      }));
+      });
 
-  preRender.emplace_back(world.system<Geometry, LocalBounds>().kind(0).each([this](flecs::entity entity, Geometry &geometry, LocalBounds &bounds) -> auto {
-    [[unlikely]] if (lastUpdateResult.IsError()) { return; }
+  updateVolumes.run();
+  updateModels.run();
 
-    auto &renderer = Renderer::RendererInstance;
-
-    [[unlikely]]
-    if (geometry.dirty) {
-      geometry.dirty = false;
-
-      [[unlikely]]
-      if (geometry.meshIndex == UINT32_MAX) {
-        lastUpdateResult = Error::Create("Invalid mesh index");
-        return;
-      }
-
-      const auto *material = entity.try_get<Renderer::Material>();
-
-      auto &context = *GetCurrentGraphicsContext();
-      geometry.meshInfo.MaterialIndex = material != nullptr ? material->materialSSBOIndex : renderer.NoMaterial.materialSSBOIndex;
-      geometry.meshInfo.Bounds = Math::Vec4(bounds.SphereBounds.Center, bounds.SphereBounds.Radius);
-
-      auto span = std::span<Renderer::GPUMesh>(&geometry.meshInfo, 1);
-
-      lastUpdateResult = renderer.MeshBuffer->GetBuffer()->SetData(context, span, geometry.meshIndex * renderer.MeshAllocator.itemSize);
-      [[unlikely]] if (lastUpdateResult.IsError()) { return; }
-    }
-  }));
-
-  preRender.emplace_back(world.system<Volume>().kind(0).each([this](flecs::entity entity, Volume &volume) -> auto {
-    [[unlikely]] if (lastUpdateResult.IsError()) { return; }
-
-    auto &transform = entity.get_mut<Transform>();
-    const auto &worldMatrix = transform.GetWorldMatrix();
-    auto &ctx = *GetCurrentGraphicsContext();
-
-    auto &renderer = Renderer::RendererInstance;
-
-    static BoundingBox localBox = {
-        .Min = {-0.5, -0.5, -0.5},
-        .Max = {0.5, 0.5, 0.5},
-    };
-
-    BoundingBox worldBox{};
-
-    worldBox.Construct(transform, localBox);
-
-    lastUpdateResult = renderer.GetVolumeManager().UpdateInstance(ctx, volume.tlasIndex, volume, worldBox.Min, worldBox.Max);
-
-    [[unlikely]] if (lastUpdateResult.IsError()) { return; }
-  }));
-
-  finalizePreRenderUploads = [this, &buffers]() -> Error {
-    ZoneScopedN("Finalize pre render uploads");
-
-    auto &ctx = *GetCurrentGraphicsContext();
-    auto &renderer = Renderer::RendererInstance;
-
-    CHECK_ERR(BVHManagerInstance.Update(ctx));
-    CHECK_ERR(renderer.GetVolumeManager().Update(ctx));
-    if (!renderer.GetSceneTLAS()->GetInstances().empty()) {
-      CHECK_ERR(renderer.SceneNeedsTLASRebuild() ? renderer.GetSceneTLAS()->Rebuild(ctx) : renderer.GetSceneTLAS()->Refit(ctx));
-      renderer.SetSceneNeedsTLASRebuild(false);
-    }
-
-    CHECK_ERR(buffers.DirectionalLightsBuffer->GetBuffer()->SetData(ctx, buffers.DirectionalLightData));
-    CHECK_ERR(buffers.PointLightsBuffer->GetBuffer()->SetData(ctx, buffers.PointLightData));
-    CHECK_ERR(buffers.SpotLightsBuffer->GetBuffer()->SetData(ctx, buffers.SpotLightData));
-    CHECK_ERR(buffers.RectangleLightsBuffer->GetBuffer()->SetData(ctx, buffers.RectangleLightData));
-    CHECK_ERR(buffers.SphereLightsBuffer->GetBuffer()->SetData(ctx, buffers.SphereLightData));
-    CHECK_ERR(renderer.GetMaterialUploadManager().Flush(ctx));
-
-    return {};
-  };
+  return {};
 }
 
 auto Scene::Update(double deltaTime) const -> Error {

@@ -404,21 +404,21 @@ struct LuaOptions {
 
 static inline auto TextureFromImagedata(lua_State *state) -> Result<Ref<::Graphics::Texture>> {
   auto *ctx = ::Graphics::GetCurrentGraphicsContext();
-  auto imageData = CHECK_NULL(LuaWrap::ObjectFromLua<Image::ImageData>(state, 1));
+  auto imageData = CK_NULL_MOVE(LuaWrap::ObjectFromLua<Image::ImageData>(state, 1));
 
   return CHECK_RES(::Graphics::Texture::FromMemory(*ctx, *imageData, VK_IMAGE_USAGE_SAMPLED_BIT));
 }
 
 static inline auto TextureFromFilepath(lua_State *state) -> Result<Ref<::Graphics::Texture>> {
-  auto *ctx = CHECK_NULL(::Graphics::GetCurrentGraphicsContext());
+  auto *ctx = CK_NULL_MOVE(::Graphics::GetCurrentGraphicsContext());
   const char *filepath = luaL_checkstring(state, 1);
 
   return ::Graphics::Texture::FromFile(*ctx, filepath, VK_IMAGE_USAGE_SAMPLED_BIT);
 }
 
 static inline auto TextureFromImagedataAndOptions(lua_State *state) -> Result<Ref<::Graphics::Texture>> {
-  auto *ctx = CHECK_NULL(::Graphics::GetCurrentGraphicsContext());
-  auto imageData = CHECK_NULL(LuaWrap::ObjectFromLua<Image::ImageData>(state, 1));
+  auto *ctx = CK_NULL_MOVE(::Graphics::GetCurrentGraphicsContext());
+  auto imageData = CK_NULL_MOVE(LuaWrap::ObjectFromLua<Image::ImageData>(state, 1));
   auto options = CHECK_RES(LuaOptions::Create(state, 2));
 
   auto usage = TextureUsageToVkImageUsage(options.format, options.usage);
@@ -439,7 +439,7 @@ static inline auto TextureFromImagedataArrayAndOptions(lua_State *state) -> Resu
   size_t len = lua_objlen(state, 1);
   for (size_t i = 0; i < len; ++i) {
     lua_rawgeti(state, 1, static_cast<int>(i + 1));
-    auto imageData = CHECK_NULL(LuaWrap::ObjectFromLua<Image::ImageData>(state, -1));
+    auto imageData = CK_NULL_MOVE(LuaWrap::ObjectFromLua<Image::ImageData>(state, -1));
     slices.emplace_back(imageData);
     lua_pop(state, 1);
   }
@@ -496,8 +496,7 @@ static inline auto TextureFromWidthHeightAndOptions(lua_State *state) -> Result<
                                                              }));
 
   if (options.mipmaps == ::Graphics::TextureMipmapOption::Init) {
-    auto &tctx = ::Graphics::GetThreadContext();
-    CHECK_ERR(tctx.commandBuffer->MipmapTexture(texture.get()));
+    CHECK_ERR(::Graphics::GetVirtualCommandBuffer()->MipmapTexture(texture.get()));
   }
 
   return texture;
@@ -545,8 +544,7 @@ static inline auto TextureFromWidthHeightDepthOrLayersAndOptions(lua_State *stat
                                                              }));
 
   if (options.mipmaps == ::Graphics::TextureMipmapOption::Init) {
-    auto &tctx = ::Graphics::GetThreadContext();
-    CHECK_ERR(tctx.commandBuffer->MipmapTexture(texture.get()));
+    CHECK_ERR(::Graphics::GetVirtualCommandBuffer()->MipmapTexture(texture.get()));
   }
 
   return texture;

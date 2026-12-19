@@ -3,30 +3,17 @@
 #include "Graphics/deviceSettings.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/semaphoreManager.hpp"
-#include "Graphics/threadContext.hpp"
 #include "Modules/window.hpp"
 
 #include "Modules/error.hpp"
-#include <mutex>
-#include <string_view>
-#include <vector>
-
 #include "volk/volk.h"
-
-#include "vulkan/vulkan_core.h"
 #include <vulkan/vulkan.h>
 
 namespace Graphics {
 
 auto Initialize(GraphicsContext &context, Window::WindowContext &wcontext, const DeviceSettings &deviceSettings) -> Error;
-auto GetThreadContext() -> ThreadContext &;
-auto GetVirtualCommandBuffer() -> VirtualCommandBuffer *;
-auto GetVkCommandBuffer() -> VkCommandBuffer;
+auto GetVirtualCommandBuffer() -> struct VirtualCommandBuffer *;
 void Deinitialize(GraphicsContext &context);
-
-auto BeginSingleTimeCommands(const GraphicsContext &context) -> VkCommandBuffer;
-
-auto EndSingleTimeCommands(const GraphicsContext &context, VkCommandBuffer commandBuffer) -> void;
 
 // Graphics context NOLINTNEXTLINE
 extern GraphicsContext *g_ctx;
@@ -38,9 +25,6 @@ auto GetDeferredDestructionAllowed() -> bool &;
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
 extern SemaphoreManager semaphoreManager;
 thread_local extern std::string ContextDebugname;
-
-extern std::vector<VkCommandPool> CommandPools;
-extern std::mutex CommandPoolsMutex;
 
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 

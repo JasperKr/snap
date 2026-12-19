@@ -283,7 +283,7 @@ while true do
     print("Requesting snapshot creation")
   end
 
-  snap.graphics.acquireGraphics(nil, nil, "Graphics", createSnapshot)
+  snap.graphics.acquireCommandContext("Graphics", createSnapshot)
 
   createSnapshot = false
 
@@ -308,7 +308,7 @@ while true do
     startupSequence[frameIndex]()
   end
 
-  probe:render()
+  -- probe:render()
   if snap.internal.fullscreen then
     camera:setDimensions(snap.graphics.getDimensions())
 
@@ -327,7 +327,7 @@ while true do
 
   snap.graphics.setRenderTarget()
 
-  local commands, newSnapshot = snap.graphics.submitGraphics()
+  local commands, newSnapshot = snap.graphics.submitCommands()
   if newSnapshot then
     snapshot = newSnapshot
   end

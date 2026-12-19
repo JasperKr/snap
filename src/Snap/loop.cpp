@@ -1,7 +1,5 @@
 #include "loop.hpp"
 #include "Editor/gui.hpp"
-#include "Graphics/Buffers/uniform.hpp"
-#include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/deviceInfo.hpp"
 #include "Graphics/graphics.hpp"
@@ -265,8 +263,6 @@ auto MainLoop(const std::vector<std::string> &arguments) -> Error {
   CHECK_ERR(Graphics::RenderState::Load(context));
   CHECK_ERR(Graphics::InitializeBVHModule(context));
 
-  CHECK_ERR(InitializeUniformBufferModule(context));
-
   CHECK_ERR(Engine::Gui::LoadGUIState(state));
 
 #ifdef BUNDLE_ENGINE
@@ -333,9 +329,6 @@ auto MainLoop(const std::vector<std::string> &arguments) -> Error {
 #endif
 
   Graphics::UnloadModule();
-
-  Graphics::DeInitializeUniformBufferModule(context);
-  Graphics::Threading::GetThreadLocalVCmdBuffer()->Shutdown();
 
   PrintInfo("Closing Lua state...");
   lua_close(state);

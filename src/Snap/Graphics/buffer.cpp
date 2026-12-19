@@ -2,10 +2,10 @@
 
 #include "Graphics/FrameGraph/dynamicRendering.hpp"
 #include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
+#include "Graphics/commandContext.hpp"
 #include "Graphics/descriptorHeap.hpp"
 #include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
-#include "Graphics/graphicsState.hpp"
 #include "Graphics/resource.hpp"
 #include "Graphics/semaphoreManager.hpp"
 #include "Graphics/snapshot.hpp"
@@ -23,22 +23,13 @@
 #include <span>
 #include <thread>
 #include <unordered_map>
-#include <vector>
 
-#include "array"
 #include "vulkan/vulkan_core.h"
 
 namespace Graphics {
 
 constexpr size_t UploadBufferSize = static_cast<size_t>(16L * 1024L * 1024L);
 constexpr size_t LargeUploadThreshold = static_cast<size_t>(128L * 1024L);
-
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
-
-thread_local std::vector<Ref<Buffer>> UploadBuffers{FRAMES_IN_FLIGHT};
-thread_local std::array<size_t, FRAMES_IN_FLIGHT> UploadBufferOffsets;
-
-// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 inline auto NameBuffer(const GraphicsContext &context, VkBuffer buffer, VmaAllocation memory, const std::string &name) -> Error {
   ERR_ASSERT_MSG(!name.empty(), "Buffer name cannot be empty.");
@@ -58,16 +49,6 @@ inline auto NameBuffer(const GraphicsContext &context, VkBuffer buffer, VmaAlloc
     std::lock_guard<std::mutex> lock(Graphics::GraphicsContext::mutexes.vmaAllocator);
 
     vmaSetAllocationName(context.vmaAllocator, memory, name.c_str());
-  }
-
-  return Error::Success();
-}
-
-// To be called at the end of each frame that uses uploads
-auto FlushBufferUploads(const GraphicsContext &context) -> Error {
-  // Reset upload buffer offsets for next frame
-  for (auto &offset : UploadBufferOffsets) {
-    offset = 0;
   }
 
   return Error::Success();
@@ -125,7 +106,7 @@ auto Buffer::UploadLarge(const GraphicsContext &context,
   std::memcpy(static_cast<uint8_t *>(stagingBuffer->mappedData), data.data(), size);
   stagingBuffer->UnmapMemory(context);
 
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   VkBufferCopy copyRegion = {};
   copyRegion.srcOffset = 0;
@@ -137,7 +118,7 @@ auto Buffer::UploadLarge(const GraphicsContext &context,
   if (commandBuffer != nullptr) {
     CHECK_ERR(commandBuffer->CopyBuffer(stagingBuffer->handle, handle, 1, &copyRegion));
   } else {
-    VkCommandBuffer cmdBuffer = CHECK_NULL(GetVkCommandBuffer());
+    VkCommandBuffer cmdBuffer = CK_NULL_MOVE(context.commandBuffer);
     EndRendering(context, cmdBuffer);
     vkCmdCopyBuffer(cmdBuffer, stagingBuffer->handle, handle, 1, &copyRegion);
   }
@@ -153,15 +134,17 @@ auto Buffer::UploadRing(const GraphicsContext &context,
                         VkDeviceSize offset, VkDeviceSize uploadSize) const -> Error {
   ZoneScoped;
 
+  auto &commandContext = *CK_NULL_MOVE(GetCurrentCommandContext());
+
   [[unlikely]]
   if (uploadSize + offset > size) {
     return Error::Create("Error uploading ring data, cannot upload more data "
                          "than is allocated.");
   }
 
-  // Use upload buffer
-  auto uploadBuffer = UploadBuffers.at(context.frameIndex);
-  size_t &uploadOffset = UploadBufferOffsets.at(context.frameIndex);
+  auto uploadBuffer = commandContext.UploadBuffer;
+  size_t &uploadOffset = commandContext.UploadBufferOffset;
+
   if (uploadBuffer.get() == nullptr || uploadBuffer->size < uploadSize + uploadOffset) {
     size_t newSize = UploadBufferSize;
     while (newSize < uploadSize + uploadOffset) {
@@ -176,10 +159,10 @@ auto Buffer::UploadRing(const GraphicsContext &context,
     bufferInfo.stagingBuffer = true;
     bufferInfo.debugName = "Upload Buffer";
 
-    UploadBuffers.at(context.frameIndex) = CHECK_RES(Graphics::Buffer::Create(context, bufferInfo));
+    commandContext.UploadBuffer = CHECK_RES(Graphics::Buffer::Create(context, bufferInfo));
   }
 
-  uploadBuffer = UploadBuffers.at(context.frameIndex);
+  uploadBuffer = commandContext.UploadBuffer;
 
   // TODO: Use separate queue for copying.
   // See: https://gpuopen.com/learn/rdna-performance-guide/
@@ -209,7 +192,7 @@ auto Buffer::UploadRing(const GraphicsContext &context,
   if (commandBuffer != nullptr) {
     CHECK_ERR(commandBuffer->CopyBuffer(uploadBuffer->handle, handle, 1, &copyRegion));
   } else {
-    VkCommandBuffer cmdBuffer = CHECK_NULL(GetVkCommandBuffer());
+    VkCommandBuffer cmdBuffer = CK_NULL_MOVE(context.commandBuffer);
     EndRendering(context, cmdBuffer);
     vkCmdCopyBuffer(cmdBuffer, uploadBuffer->handle, handle, 1, &copyRegion);
   }
@@ -217,11 +200,6 @@ auto Buffer::UploadRing(const GraphicsContext &context,
 
   uploadBuffer->MarkUse();
   MarkUse();
-
-  auto alignment = context.deviceProperties.limits.minUniformBufferOffsetAlignment;
-
-  // Align to minUniformBufferOffsetAlignment
-  // uploadOffset = Utils::AlignUp(uploadOffset, alignment);
 
   return Error::Success();
 }

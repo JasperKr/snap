@@ -4,13 +4,13 @@
 #include "Graphics/FrameGraph/pipelineState.hpp"
 #include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
 #include "Graphics/descriptorHeap.hpp"
-#include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/vkAccessHelpers.hpp"
 #include "Graphics/vkPipelineHelpers.hpp"
 #include "Libraries/vma.hpp"
 #include "Modules/Helpers/parallel.hpp"
 #include "Modules/Helpers/utils.hpp"
+#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/stackVector.hpp"
@@ -25,7 +25,6 @@
 #include "Modules/filesystem.hpp"
 #include <format>
 #endif
-#include "Modules/timer.hpp"
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -299,9 +298,7 @@ auto FrameGraph::PreCompile() -> Error {
 auto FrameGraph::BuildGraph() -> Error {
   ZoneScoped;
 
-  auto time = Timer::GetTime();
   CHECK_ERR(PreCompile());
-  auto time2 = Timer::GetTime();
 
   CommandLevel maxLevel{};
 
@@ -336,12 +333,6 @@ auto FrameGraph::BuildGraph() -> Error {
 
     edgeCount += commandParents[command.id].size();
   }
-  auto time3 = Timer::GetTime();
-
-  // PrintAlways("Build time: {}", time3 - time);
-  // PrintAlways(" - Precompile: {}", time2 - time);
-  // PrintAlways(" - Level: {}", time3 - time2);
-  // PrintAlways("Dependency edges: {}", edgeCount);
 
   return {};
 }
@@ -1011,7 +1002,7 @@ auto FrameGraph::WriteCommand(const Command &command, const GraphicsContext &con
 auto FrameGraph::Write(const GraphicsContext &context, VkCommandBuffer cmdBuffer) -> Error {
   ZoneScoped;
 
-  GetThreadContext().workingCommandBuffer = cmdBuffer;
+  context.commandBuffer = cmdBuffer;
   CHECK_ERR(DescriptorHeapManager::GetInstance().Bind(cmdBuffer));
 
   CHECK_ERR(BeginFrame(context));
@@ -1081,7 +1072,7 @@ auto FrameGraph::Write(const GraphicsContext &context, VkCommandBuffer cmdBuffer
   }
 
   EndRendering(context, cmdBuffer);
-  GetThreadContext().workingCommandBuffer = nullptr;
+  context.commandBuffer = nullptr;
 
 #ifndef NDEBUG
   for (int i = 0; i < LastDebugMarkerStack.size(); i++) {

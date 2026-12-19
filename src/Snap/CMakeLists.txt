@@ -243,6 +243,8 @@ add_library(snap_core OBJECT
     Graphics/vkPipelineHelpers.cpp
     Graphics/descriptorHeap.cpp
     Graphics/allocator.cpp
+    Graphics/commandContext.cpp
+    Graphics/commandContextPool.cpp
 
 # Frame Graph
     Graphics/FrameGraph/framegraph.cpp

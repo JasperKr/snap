@@ -139,7 +139,6 @@ auto BindMesh(const GraphicsContext &context, const Mesh &mesh) -> Error {
     break;
   }
 #endif
-  auto &threadContext = GetThreadContext();
   auto *commandBuffer = GetVirtualCommandBuffer();
 
   if (mesh.GetIndexCount() > 0) {
@@ -183,7 +182,7 @@ inline auto IsHazard(const Ref<Graphics::Texture> &first, const Ref<Graphics::Te
 auto Draw(const GraphicsContext &context, Mesh &mesh, uint32_t instanceCount) -> Error {
   ZoneScoped;
 
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(BindMesh(context, mesh));
 
@@ -240,7 +239,7 @@ auto Draw(const GraphicsContext &context, const Ref<Texture> &texture, uint32_t 
 
 auto Dispatch(const GraphicsContext &context, const Math::Uvec3 &threadgroups) -> Error {
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_COMPUTE);
   ERR_ASSERT(RenderState::HasStage(VK_SHADER_STAGE_COMPUTE_BIT));
@@ -262,7 +261,7 @@ auto Dispatch(const GraphicsContext &context, const Math::Uvec3 &threadgroups) -
 auto DispatchWithin(const GraphicsContext &context, Math::Uvec3 dimensions) -> Error {
   ZoneScoped;
 
-  const auto &shader = CHECK_NULL(RenderState::GetUserShader());
+  const auto &shader = CK_NULL_MOVE(RenderState::GetUserShader());
 
   const auto &threadgroupSize = CHECK_RES(shader->GetThreadgroupSize());
 
@@ -282,7 +281,7 @@ auto DispatchWithin(const GraphicsContext &context, Math::Uvec3 dimensions) -> E
 
 auto DispatchIndirect(const GraphicsContext &context, const Ref<Buffer> &indirectBuffer, VkDeviceSize offset) -> Error {
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_COMPUTE);
 
@@ -302,7 +301,7 @@ auto DrawIndirect(const GraphicsContext &context, Mesh &mesh, const Ref<Buffer> 
                   VkDeviceSize offset, // NOLINT
                   uint32_t count) -> Error {
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(BindMesh(context, mesh));
   ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS);
@@ -337,7 +336,7 @@ auto DrawIndirect(const GraphicsContext &context, const Ref<Buffer> &indirectBuf
                   VkDeviceSize offset, // NOLINT
                   uint32_t count) -> Error {
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS);
   ERR_ASSERT(RenderState::HasStage(VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT));
@@ -399,7 +398,7 @@ auto DrawIndexedIndirectCount(const GraphicsContext &context, const Ref<Buffer> 
 
 auto Draw(const GraphicsContext &context, const VkPrimitiveTopology &topology, uint32_t vertexCount, uint32_t instanceCount) -> Error { // NOLINT
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS);
   ERR_ASSERT(RenderState::HasStage(VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT));
@@ -424,7 +423,7 @@ auto Draw(const GraphicsContext &context, const VkPrimitiveTopology &topology, u
 auto Draw(const GraphicsContext &context, const Ref<Buffer> &indexBuffer, const VkPrimitiveTopology &topology, uint32_t indexCount, // NOLINT
           uint32_t instanceCount) -> Error {
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   ERR_ASSERT(RenderState::GetBindPoint() == VK_PIPELINE_BIND_POINT_GRAPHICS);
   ERR_ASSERT(RenderState::HasStage(VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT));
@@ -450,7 +449,7 @@ auto Draw(const GraphicsContext &context, const Ref<Buffer> &indexBuffer, const 
 
 auto DrawMeshTasks(const Ctx &context, const Math::Uvec3 &threadgroups) -> Error {
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
 
   CHECK_ERR(commandBuffer->DrawMeshTasks(threadgroups.x, threadgroups.y, threadgroups.z));
 
@@ -459,7 +458,7 @@ auto DrawMeshTasks(const Ctx &context, const Math::Uvec3 &threadgroups) -> Error
 
 auto DrawMeshTasksIndirect(const Ctx &context, const Ref<Buffer> &buffer, VkDeviceSize offset, uint32_t count) -> Error {
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
   buffer->MarkUse();
 
   CHECK_ERR(commandBuffer->DrawMeshTasksIndirect(buffer->handle, offset, count, sizeof(uint32_t) * 4));
@@ -470,7 +469,7 @@ auto DrawMeshTasksIndirect(const Ctx &context, const Ref<Buffer> &buffer, VkDevi
 auto DrawMeshTasksIndirectCount(const Ctx &context, const Ref<Buffer> &buffer, uint32_t offset, const Ref<Buffer> &countBuffer, uint32_t countBufferOffset,
                                 uint32_t maxDraws, uint32_t stride) -> Error {
   ZoneScoped;
-  auto *commandBuffer = CHECK_NULL(GetVirtualCommandBuffer());
+  auto *commandBuffer = CK_NULL_MOVE(GetVirtualCommandBuffer());
   buffer->MarkUse();
   countBuffer->MarkUse();
 

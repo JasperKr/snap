@@ -238,7 +238,7 @@ auto RenderTargetsFromOptions(lua_State *state, int index) -> Result<Graphics::R
 
     rendertarget.texture = context->swapchainInfo.textures[context->swapchainImageIndex];
   } else {
-    rendertarget.texture = CHECK_NULL(LuaWrap::ObjectFromLua<Graphics::Texture>(state, -1));
+    rendertarget.texture = CK_NULL_MOVE(LuaWrap::ObjectFromLua<Graphics::Texture>(state, -1));
   }
   lua_pop(state, 1);
 

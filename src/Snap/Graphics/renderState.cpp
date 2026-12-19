@@ -1,6 +1,7 @@
 #include "renderState.hpp"
 #include "Graphics/Buffers/uniform.hpp"
 #include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
+#include "Graphics/commandContext.hpp"
 #include "Modules/color.hpp"
 #include "renderTarget.hpp"
 
@@ -136,8 +137,7 @@ auto FinalizeFrame(const GraphicsContext &context) -> Error {
     }
   }
 
-  auto &frameUbo = GetGlobalUniformBuffer(context.frameIndex);
-  CHECK_ERR(frameUbo.Finalize(context));
+  CHECK_ERR(GetCurrentCommandContext()->UniformsBuffer->Finalize(context));
 
   return Error::Success();
 }

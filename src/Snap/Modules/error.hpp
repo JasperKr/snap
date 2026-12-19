@@ -123,6 +123,14 @@ template <class T> struct [[nodiscard]] Result : tl::expected<T, Error> {
 
 #define CHECK_NULL(expr)                                                                                                                                       \
   ({                                                                                                                                                           \
+    [[unlikely]]                                                                                                                                               \
+    if ((expr) == nullptr) {                                                                                                                                   \
+      return Error::Createf("Null pointer at {}", #expr);                                                                                                      \
+    }                                                                                                                                                          \
+  })
+
+#define CK_NULL_MOVE(expr)                                                                                                                                     \
+  ({                                                                                                                                                           \
     auto &&_result = (expr);                                                                                                                                   \
     [[unlikely]]                                                                                                                                               \
     if (_result == nullptr) {                                                                                                                                  \

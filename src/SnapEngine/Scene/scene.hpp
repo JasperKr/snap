@@ -11,9 +11,7 @@ You can use Jolt/Jolt.h in your precompiled header to speed up compilation.
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/type.hpp"
-#include "Scene/Geometry/geometry.hpp"
 #include "Wrap/wrap.hpp"
-#include "material.hpp"
 #include "physicsSetup.hpp"
 #include <flecs.h>
 #include <functional>
@@ -35,7 +33,7 @@ static const Type SceneType = Type("Scene");
 struct Scene : Object {
   flecs::world world;
   std::vector<flecs::system> preRender;
-  std::function<Error()> finalizePreRenderUploads;
+
   std::string name;
   Error lastUpdateResult = Error::Success();
   flecs::entity currentEnvironment;
@@ -68,6 +66,9 @@ private:
     drawFunctions[world.component<T>().id()] =
         DrawGuiFuncStorage{.func = [drawFunction](flecs::entity entity) -> auto { drawFunction(entity.try_get_mut<T>(), entity); }, .defaultOpen = defaultOpen};
   }
+
+  static auto FinalizePreRenderUploads() -> Error;
+  auto UpdateBLASesAndTLASInstances() -> Error;
 };
 
 struct LuaScene : Object {

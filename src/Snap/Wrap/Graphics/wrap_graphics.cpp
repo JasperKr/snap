@@ -1,5 +1,6 @@
 #include "Wrap/Graphics/wrap_graphics.hpp"
 
+#include "Graphics/commandContext.hpp"
 #include "Graphics/draw.hpp"
 #include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
@@ -11,13 +12,11 @@
 #include "Graphics/shader.hpp"
 #include "Graphics/snapshot.hpp"
 #include "Graphics/texture.hpp"
-#include "Modules/console.hpp"
 #include "Modules/object.hpp"
 #include "Modules/stackVector.hpp"
 #include "Wrap/Graphics/wrap_color.hpp"
 #include "Wrap/Helpers/lua_enum.hpp"
 #include "Wrap/wrap.hpp"
-#include <array>
 #include <cassert>
 
 #include "vulkan/vulkan_core.h"
@@ -33,7 +32,7 @@ namespace Wrap::Graphics {
 auto wrap_Present(lua_State *state) -> int {
   auto &ctx = *::Graphics::GetCurrentGraphicsContext();
 
-  static std::vector<Ref<::Graphics::Threading::RenderThreadInfo>> commands;
+  static std::vector<Ref<::Graphics::CommandContext>> commands;
   commands.clear();
 
   if (!lua_isnoneornil(state, 1)) {
@@ -41,7 +40,7 @@ auto wrap_Present(lua_State *state) -> int {
 
     for (int index = 1; index <= lua_objlen(state, 1); index++) {
       lua_rawgeti(state, 1, index);
-      auto renderInfo = LUA_CK_NULL(LuaWrap::ObjectFromLua<::Graphics::Threading::RenderThreadInfo>(state, -1));
+      auto renderInfo = LUA_CK_NULL(LuaWrap::ObjectFromLua<::Graphics::CommandContext>(state, -1));
 
       commands.emplace_back(renderInfo);
       lua_pop(state, 1);
@@ -567,29 +566,26 @@ inline const LuaWrap::LuaEnum<VkQueueFlagBits> queueFlags{"DeviceQueue",
                                                               {"Transfer", VK_QUEUE_TRANSFER_BIT},
                                                           }};
 
-auto wrap_AcquireCommandBuffer(lua_State *state) -> int {
+auto wrap_AcquireCommandContext(lua_State *state) -> int {
   auto *ctx = LUA_CK_NULL(::Graphics::GetCurrentGraphicsContext());
+  uint32_t queueFamily{};
 
-  ::Graphics::Threading::AcquireInfo info{};
-  info.name = luaL_optstring(state, 1, "Unnamed Graphics Commands");
-  info.priority = static_cast<int>(luaL_optinteger(state, 2, 0));
-
-  switch (queueFlags.FromLua(state, 3, VK_QUEUE_GRAPHICS_BIT)) {
+  switch (queueFlags.FromLua(state, 1, VK_QUEUE_GRAPHICS_BIT)) {
   case VK_QUEUE_GRAPHICS_BIT:
-    info.queueFamily = ctx->graphicsQueueFamily;
+    queueFamily = ctx->graphicsQueueFamily;
     break;
   case VK_QUEUE_COMPUTE_BIT:
-    info.queueFamily = ctx->computeQueueFamily;
+    queueFamily = ctx->computeQueueFamily;
     break;
   case VK_QUEUE_TRANSFER_BIT:
-    info.queueFamily = ctx->transferQueueFamily;
+    queueFamily = ctx->transferQueueFamily;
     break;
   default:
     break;
   }
 
-  LUA_ASSERT(info.queueFamily != UINT32_MAX); // Hit if using queue family that isn't present
-  LUA_CK_RES(::Graphics::Threading::AcquireCommandBuffer(*ctx, info));
+  LUA_ASSERT(queueFamily != UINT32_MAX); // Hit if using queue family that isn't present
+  LUA_CK_RES(::Graphics::Threading::AcquireCommandContext(*ctx, queueFamily));
 
   // Optional boolean arg at idx 4 can be used to indicate that we want to create a performance snapshot for this command buffer
   if (lua_toboolean(state, 4) != 0) {
@@ -606,9 +602,10 @@ auto wrap_SubmitCommandBuffer(lua_State *state) -> int {
     return luaL_error(state, "No current graphics context.");
   }
 
-  auto submitResult = LUA_CK_RES(::Graphics::Threading::SubmitCommands(*ctx));
+  LUA_CK_ERR(::Graphics::Threading::SubmitCommands(*ctx));
 
-  LuaWrap::PushObject(state, ::Graphics::Threading::RenderThreadInfo::GetType(), submitResult.get());
+  LuaWrap::PushObject(state, ::Graphics::CommandContext::GetType(), ::Graphics::GetCurrentCommandContext());
+  ::Graphics::SetCurrentCommandContext({});
 
   auto *snapshot = ::Graphics::Snapshot::GetCurrentSnapshot();
   ::Graphics::Snapshot::EndSnapshot();
@@ -788,19 +785,19 @@ auto wrap_SetDefaultFilter(lua_State *state) -> int {
     return luaL_error(state, "Invalid mag filter: %s", magFilterStr);
   }
 
-  auto &config = ::Graphics::Threading::GetGraphicsConfiguration();
-  config.defaultSamplerDescription.minFilter = minFilter;
-  config.defaultSamplerDescription.magFilter = magFilter;
-  config.defaultSamplerDescription.maxAnisotropy = static_cast<float>(luaL_optnumber(state, 3, config.defaultSamplerDescription.maxAnisotropy));
-  config.defaultSamplerDescription.anisotropyEnable = config.defaultSamplerDescription.maxAnisotropy > 1.0F;
+  auto &config = ::Graphics::GetCurrentCommandContext()->DefaultSamplerDescription;
+  config.minFilter = minFilter;
+  config.magFilter = magFilter;
+  config.maxAnisotropy = static_cast<float>(luaL_optnumber(state, 3, config.maxAnisotropy));
+  config.anisotropyEnable = config.maxAnisotropy > 1.0F;
 
   return 0;
 }
 
 auto wrap_GetDefaultFilter(lua_State *state) -> int {
-  auto &config = ::Graphics::Threading::GetGraphicsConfiguration();
+  auto &config = ::Graphics::GetCurrentCommandContext()->DefaultSamplerDescription;
 
-  switch (config.defaultSamplerDescription.minFilter) {
+  switch (config.minFilter) {
   case VK_FILTER_NEAREST:
     lua_pushstring(state, "nearest");
     break;
@@ -809,7 +806,7 @@ auto wrap_GetDefaultFilter(lua_State *state) -> int {
     break;
   }
 
-  switch (config.defaultSamplerDescription.magFilter) {
+  switch (config.magFilter) {
   case VK_FILTER_NEAREST:
     lua_pushstring(state, "nearest");
     break;
@@ -819,7 +816,7 @@ auto wrap_GetDefaultFilter(lua_State *state) -> int {
     break;
   }
 
-  lua_pushnumber(state, static_cast<lua_Number>(config.defaultSamplerDescription.maxAnisotropy));
+  lua_pushnumber(state, static_cast<lua_Number>(config.maxAnisotropy));
   return 3;
 }
 
@@ -837,11 +834,11 @@ auto inline StringToAddressMode(const char *addressModeStr) -> VkSamplerAddressM
 }
 
 auto wrap_SetDefaultWrapMode(lua_State *state) -> int {
-  auto &config = ::Graphics::Threading::GetGraphicsConfiguration();
+  auto &config = ::Graphics::GetCurrentCommandContext()->DefaultSamplerDescription;
 
-  config.defaultSamplerDescription.addressModeU = StringToAddressMode(luaL_checkstring(state, 1));
-  config.defaultSamplerDescription.addressModeV = StringToAddressMode(luaL_checkstring(state, 2));
-  config.defaultSamplerDescription.addressModeW = StringToAddressMode(luaL_checkstring(state, 3));
+  config.addressModeU = StringToAddressMode(luaL_checkstring(state, 1));
+  config.addressModeV = StringToAddressMode(luaL_checkstring(state, 2));
+  config.addressModeW = StringToAddressMode(luaL_checkstring(state, 3));
 
   return 0;
 }
@@ -860,11 +857,11 @@ auto inline AddressModeToString(VkSamplerAddressMode addressMode) -> const char 
 }
 
 auto wrap_GetDefaultWrapMode(lua_State *state) -> int {
-  auto &config = ::Graphics::Threading::GetGraphicsConfiguration();
+  auto &config = ::Graphics::GetCurrentCommandContext()->DefaultSamplerDescription;
 
-  lua_pushstring(state, AddressModeToString(config.defaultSamplerDescription.addressModeU));
-  lua_pushstring(state, AddressModeToString(config.defaultSamplerDescription.addressModeV));
-  lua_pushstring(state, AddressModeToString(config.defaultSamplerDescription.addressModeW));
+  lua_pushstring(state, AddressModeToString(config.addressModeU));
+  lua_pushstring(state, AddressModeToString(config.addressModeV));
+  lua_pushstring(state, AddressModeToString(config.addressModeW));
 
   return 3;
 }

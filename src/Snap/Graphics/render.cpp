@@ -1,9 +1,10 @@
 #include "render.hpp"
-#include "Graphics/Buffers/uniform.hpp"
 #include "Graphics/FrameGraph/framegraph.hpp"
 #include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
+#include "Graphics/commandContext.hpp"
+#include "Graphics/commandContextPool.hpp"
+#include "Graphics/graphicsContext.hpp"
 #include "Graphics/graphicsState.hpp"
-#include "Graphics/renderThread.hpp"
 #include "Graphics/resource.hpp"
 #include "Graphics/semaphoreManager.hpp"
 #include "Graphics/swapchainManager.hpp"
@@ -14,12 +15,12 @@
 #include "Modules/window.hpp"
 #include "graphics.hpp"
 #include "renderState.hpp"
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <mutex>
 
 #include "vulkan/vulkan_core.h"
-#include <array>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -29,38 +30,53 @@
 namespace Graphics {
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-StitchInfo GlobalStitchInfo{};
-
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 SwapchainManager swapchainManager;
 
-static void ResetCommandBuffers(Graphics::GraphicsContext &context) {
-  auto &cmdBuffers = GlobalStitchInfo.commandBuffers.at(context.frameIndex);
-  for (auto &cmdBuffer : cmdBuffers) {
-    vkResetCommandBuffer(cmdBuffer, 0);
-  }
-}
+struct CmdBufferInfo {
+  static std::unordered_map<uint32_t, std::vector<VkCommandBuffer>> commandBuffers;
+  static std::unordered_map<uint32_t, std::vector<VkCommandBuffer>> unusedCommandBuffers;
+  static std::unordered_map<uint32_t, std::array<std::vector<VkCommandBuffer>, FRAMES_IN_FLIGHT>> usedCommandBuffers;
+};
 
-static auto StartRecording(Graphics::GraphicsContext &context) -> Error {
-  if (GlobalStitchInfo.commandBuffers.at(context.frameIndex).empty()) {
-    PrintDebug("Allocating stitch command buffer for frame {}", context.frameIndex);
-    // Allocate 1 command buffer if none exist yet
+std::unordered_map<uint32_t, std::vector<VkCommandBuffer>> CmdBufferInfo::commandBuffers{};
+std::unordered_map<uint32_t, std::vector<VkCommandBuffer>> CmdBufferInfo::unusedCommandBuffers{};
+std::unordered_map<uint32_t, std::array<std::vector<VkCommandBuffer>, FRAMES_IN_FLIGHT>> CmdBufferInfo::usedCommandBuffers{};
+
+inline auto GetCommandBuffer(const GraphicsContext &context, uint32_t queueFamily) -> Result<VkCommandBuffer> {
+  if (CmdBufferInfo::unusedCommandBuffers[queueFamily].empty()) {
     VkCommandBufferAllocateInfo allocInfo = {};
     allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocInfo.commandPool = GetThreadContext().commandPool;
+    allocInfo.commandPool = context.commandPools.at(queueFamily);
     allocInfo.commandBufferCount = 1;
 
-    GlobalStitchInfo.commandBuffers.at(context.frameIndex).resize(1);
+    VkCommandBuffer cmdBuffer = VK_NULL_HANDLE;
+
     {
       std::lock_guard<std::mutex> lock(Graphics::GraphicsContext::mutexes.device);
-      CHECK_NEW_ERR(vkAllocateCommandBuffers(context.device, &allocInfo, &GlobalStitchInfo.commandBuffers.at(context.frameIndex).at(0)));
+      CHECK_NEW_ERR(vkAllocateCommandBuffers(context.device, &allocInfo, &cmdBuffer));
     }
+
+    vkResetCommandBuffer(cmdBuffer, 0);
+    CmdBufferInfo::usedCommandBuffers[queueFamily].at(context.frameIndex).emplace_back(cmdBuffer);
+
+    return cmdBuffer;
   }
 
-  GetThreadContext().commandBuffer = nullptr;
+  VkCommandBuffer cmdBuffer = CmdBufferInfo::unusedCommandBuffers[queueFamily].back();
+  CmdBufferInfo::unusedCommandBuffers[queueFamily].pop_back();
 
-  return Error::Success();
+  vkResetCommandBuffer(cmdBuffer, 0);
+
+  return cmdBuffer;
+}
+
+void ResetPreviousCommandBuffers(Graphics::GraphicsContext &context) {
+  for (auto cmdBuffers : CmdBufferInfo::usedCommandBuffers) {
+    for (VkCommandBuffer cmdBuffer : cmdBuffers.second.at(context.frameIndex)) {
+      CmdBufferInfo::unusedCommandBuffers.at(cmdBuffers.first).emplace_back(cmdBuffer);
+    }
+  }
 }
 
 static auto EndRecording(Graphics::GraphicsContext &context, uint32_t frameIndex) -> Error {
@@ -103,15 +119,6 @@ auto AcquireNextSwapchainImage(Graphics::GraphicsContext &context) -> Error {
   return Error::Success();
 }
 
-auto PrepareRecording(Graphics::GraphicsContext &context) -> Error {
-  ZoneScoped;
-  ResetCommandBuffers(context);
-
-  CHECK_ERR(StartRecording(context));
-
-  return Error::Success();
-}
-
 auto PresentFrame(Graphics::GraphicsContext &context) -> Error {
   ZoneScoped;
 
@@ -122,8 +129,6 @@ auto PresentFrame(Graphics::GraphicsContext &context) -> Error {
   presentInfo.swapchainCount = 1;
   presentInfo.pSwapchains = &context.swapchainInfo.swapchain;
   presentInfo.pImageIndices = &context.swapchainImageIndex;
-
-  auto &tcontext = GetThreadContext();
 
   // Present the image
   CHECK_NEW_ERR(vkQueuePresentKHR(context.queues.at(context.graphicsQueueFamily), &presentInfo));
@@ -137,8 +142,6 @@ auto InitializeRendering(Graphics::GraphicsContext &context, Window::WindowConte
   swapchainManager = CHECK_RES(SwapchainManager::Initialize(context, windowContext));
 
   CHECK_ERR(AcquireNextSwapchainImage(context));
-
-  CHECK_ERR(StartRecording(context));
 
   return Error::Success();
 }
@@ -183,8 +186,6 @@ inline auto SubmitCommandBuffers(Graphics::GraphicsContext &context, const std::
   submitInfo.signalSemaphoreInfoCount = 1;
   submitInfo.pSignalSemaphoreInfos = &signalInfo;
 
-  auto &tcontext = GetThreadContext();
-
   {
     ZoneScopedN("Submit command buffer to queue");
     CHECK_NEW_ERR(vkQueueSubmit2(context.queues.at(buffers.front().queueFamily), 1, &submitInfo, context.inFlight[context.frameIndex]));
@@ -215,50 +216,29 @@ inline auto SubmitCommandBuffers(Graphics::GraphicsContext &context, const std::
   return Error::Success();
 }
 
-auto Present(Graphics::GraphicsContext &context, const std::vector<Ref<Threading::RenderThreadInfo>> &commands) -> Error {
+auto Present(Graphics::GraphicsContext &context, const std::vector<Ref<CommandContext>> &commands) -> Error {
   ZoneScoped;
 
   context.currentlyReordering = true;
 
+  ResetPreviousCommandBuffers(context);
+
   // Match and combine by queue family
-  std::unordered_map<uint8_t, std::vector<VirtualCommandBuffer *>> combined;
+  std::unordered_map<uint32_t, std::vector<VirtualCommandBuffer *>> combined;
   for (const auto &command : commands) {
-    auto &commandBuffer = command->threadData.commandBuffer;
-    combined[commandBuffer->GetQueueFamily()].emplace_back(commandBuffer);
+    combined[command->QueueFamily].emplace_back(command->CommandBuffer.get());
   }
 
   std::vector<uint64_t> orderedSemaphoreValues = {};
 
   orderedSemaphoreValues.reserve(commands.size());
   for (const auto &command : commands) {
-    orderedSemaphoreValues.emplace_back(command->threadData.cmdBufferTimelineValue);
+    orderedSemaphoreValues.emplace_back(command->CommandTimelineValue);
   }
 
   Graphics::semaphoreManager.QueueTimelineValues(orderedSemaphoreValues);
 
   static FrameGraph graph;
-
-  auto &availableCommandBuffers = GlobalStitchInfo.commandBuffers.at(context.frameIndex);
-
-  if (availableCommandBuffers.size() < combined.size()) {
-    auto allocationSize = combined.size() - availableCommandBuffers.size();
-    auto previousSize = availableCommandBuffers.size();
-    availableCommandBuffers.resize(combined.size());
-
-    VkCommandBufferAllocateInfo allocInfo = {};
-    allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    allocInfo.commandPool = GetThreadContext().commandPool;
-    allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocInfo.commandBufferCount = static_cast<uint32_t>(allocationSize);
-
-    auto *writeAddress = availableCommandBuffers.data() + previousSize; // NOLINT
-
-    {
-      std::lock_guard<std::mutex> lock{Graphics::GraphicsContext::mutexes.device};
-
-      vkAllocateCommandBuffers(context.device, &allocInfo, writeAddress);
-    }
-  }
 
   int index = 0;
   std::vector<CmdBufferSubmitInfo> cmdBuffersToSubmit;
@@ -266,7 +246,7 @@ auto Present(Graphics::GraphicsContext &context, const std::vector<Ref<Threading
   bool transitioned = false;
 
   for (auto &cmdBuffer : combined) {
-    VkCommandBuffer vkCmdBuffer = availableCommandBuffers.at(index);
+    VkCommandBuffer vkCmdBuffer = CHECK_RES(GetCommandBuffer(context, cmdBuffer.first));
 
     cmdBuffersToSubmit.push_back({
         .buffer = vkCmdBuffer,
@@ -283,7 +263,7 @@ auto Present(Graphics::GraphicsContext &context, const std::vector<Ref<Threading
 
     if (cmdBuffer.first == context.graphicsQueueFamily) {
       ERR_ASSERT(!transitioned);
-      GetThreadContext().workingCommandBuffer = vkCmdBuffer;
+      context.commandBuffer = vkCmdBuffer;
 
       VkMemoryBarrier2 barrier{
           .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
@@ -295,13 +275,10 @@ auto Present(Graphics::GraphicsContext &context, const std::vector<Ref<Threading
       };
 
       VkDependencyInfo dep{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
-
       vkCmdPipelineBarrier2(vkCmdBuffer, &dep);
 
       CHECK_ERR(swapchainManager.EndFrame(context));
-
-      GetThreadContext().workingCommandBuffer = nullptr;
-
+      context.commandBuffer = nullptr;
       transitioned = true;
     }
 
@@ -335,12 +312,12 @@ auto Present(Graphics::GraphicsContext &context, const std::vector<Ref<Threading
 
   CHECK_ERR(AcquireNextSwapchainImage(context));
 
-  CHECK_ERR(PrepareRecording(context));
-
   Graphics::SetDirtyState();
   CHECK_ERR(RenderState::BeginFrame(context));
 
-  GetGlobalUniformBuffer(context.frameIndex).NewFrame();
+  for (const auto &commandContext : commands) {
+    CHECK_ERR(CommandContextPool::GetInstance().Pool(context, commandContext));
+  }
 
   context.currentlyReordering = false;
 
