@@ -7,8 +7,22 @@ import random;
 import directionalLight;
 
 struct VolumeRef {
-  half tMin;
-  uint16_t index;
+  uint data;
+
+  property half tMin {
+    get { return unpackHalf2x16ToHalf(data).x; }
+    set { data = (data & 0xFFFF0000U) | packHalf2x16(half2(newValue, (half)0.0)) & 0xFFFFU; }
+  }
+
+  property uint16_t index {
+    get { return uint16_t(data >> 16U); }
+    set { data = (data & 0xFFFFU) | uint(newValue) << 16U; }
+  }
+
+  __init(half tmin, uint16_t idx) {
+    tMin = tmin;
+    index = idx;
+  }
 };
 
 const static uint StackSize = 8;
@@ -80,14 +94,14 @@ uint64_t GetIntersectionsInOrder(RayDesc ray, out uint hitCount) {
   // clang-format on
 
   uint64_t volumes = uint64_t(0ULL);
-  for (uint16_t i = 0; i < hitCount; i++) {
+  for (uint i = 0; i < hitCount; i++) {
     volumes |= uint64_t(stack[i].index) << uint64_t(i * 8UL);
   }
 
   return volumes;
 }
 
-uint32_t GetIntersectionsFast(RayDesc ray, out uint hitCount) {
+uint GetIntersectionsFast(RayDesc ray, out uint hitCount) {
   VolumeRef[FastStackSize] stack;
   hitCount = 0;
 
@@ -130,9 +144,9 @@ uint32_t GetIntersectionsFast(RayDesc ray, out uint hitCount) {
   Swap(stack[0], stack[1]); Swap(stack[2], stack[3]);
   // clang-format on
 
-  uint32_t volumes = uint32_t(0ULL);
-  for (uint16_t i = 0; i < hitCount; i++) {
-    volumes |= uint32_t(stack[i].index) << uint32_t(i * 8UL);
+  uint volumes = uint(0ULL);
+  for (uint i = 0; i < hitCount; i++) {
+    volumes |= uint(stack[i].index) << uint(i * 8UL);
   }
 
   return volumes;
@@ -200,7 +214,7 @@ float DetermineStepSize(RayDesc ray, uint64_t volumes, uint sampleCount, uint hi
   return distance / sampleCount;
 }
 
-float DetermineStepSize_U32(RayDesc ray, uint32_t volumes, uint sampleCount, uint hitCount) {
+float DetermineStepSize_U32(RayDesc ray, uint volumes, uint sampleCount, uint hitCount) {
   float startT = 0.0F;
   float currentEndT = 0.0F;
   float distance = 0.0F;
@@ -235,11 +249,11 @@ float DetermineStepSize_U32(RayDesc ray, uint32_t volumes, uint sampleCount, uin
 }
 
 uint GetVolumeIdx(uint64_t hits, uint idx) { return uint(hits >> uint64_t(idx * uint(8UL))); }
-uint GetVolumeIdx(uint32_t hits, uint idx) { return uint(hits >> uint32_t(idx * uint(8UL))); }
+uint GetVolumeIdx(uint hits, uint idx) { return uint(hits >> uint(idx * uint(8UL))); }
 
 float TraceTransmittanceRay(RayDesc ray, inout uint rndState) {
   uint hitCount = 0;
-  uint32_t hits = GetIntersectionsFast(ray, hitCount);
+  uint hits = GetIntersectionsFast(ray, hitCount);
 
   if (hitCount == 0) {
     return 1.0;

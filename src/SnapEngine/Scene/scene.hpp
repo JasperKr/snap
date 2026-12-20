@@ -61,6 +61,9 @@ struct Scene : Object {
   auto SetEnvironment(flecs::entity environment) -> void;
   auto GetEnvironment() const -> flecs::entity;
 
+  auto RunPreRenderCommands(const Graphics::GraphicsContext &context) -> Error;
+  auto RefitAccelerationStructures(const Graphics::GraphicsContext &context) -> Error;
+
 private:
   template <typename T> auto AddGuiMethod(const DrawGuiFunction<T> &drawFunction, bool defaultOpen = false) -> void {
     drawFunctions[world.component<T>().id()] =
@@ -82,6 +85,7 @@ struct LuaScene : Object {
   static auto LoadBinding(lua_State *state) -> int;
   static auto DrawUiElement(lua_State *state) -> int;
   static auto Update(lua_State *state) -> int;
+  static auto UpdateDrawState(lua_State *state) -> int;
 
   static auto GetName(lua_State *state) -> int;
   static auto SetName(lua_State *state) -> int;

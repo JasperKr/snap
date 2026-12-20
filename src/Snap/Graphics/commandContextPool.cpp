@@ -12,6 +12,8 @@
 namespace Graphics {
 
 auto CommandContextPool::GetCommandContext(const GraphicsContext &context, uint32_t queueFamily) -> Result<Ref<CommandContext>> {
+  ERR_ASSERT(queueFamily != UINT32_MAX);
+
   std::unique_lock<std::mutex> lock(mutex);
 
   if (CommandContextPools.size() >= MaxCommandContexts) {
@@ -38,6 +40,7 @@ auto CommandContextPool::GetCommandContext(const GraphicsContext &context, uint3
 
   commandContext->Reset();
   commandContext->QueueFamily = queueFamily;
+  commandContext->CommandBuffer->queueFamily = queueFamily;
 
   return commandContext;
 }

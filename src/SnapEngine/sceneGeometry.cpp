@@ -1,5 +1,4 @@
 #include "sceneGeometry.hpp"
-#include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Modules/Helpers/utils.hpp"
 #include "Modules/Math/vector.hpp"
@@ -12,6 +11,7 @@
 #include <public/tracy/Tracy.hpp>
 #include <span>
 #include <vector>
+#include <vulkan/vulkan_core.h>
 
 namespace Engine::Renderer {
 
@@ -19,7 +19,7 @@ auto Renderer::SceneGeometry::Initialize(const Graphics::GraphicsContext &contex
   for (auto &RenderInfo : DrawBuffers.RenderInfo) {
     Graphics::BufferCreationInfo renderInfosInfo = {
         .size = MaxDrawsPerPass * sizeof(uint32_t) * 4 * 32,
-        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         .stagingBuffer = false,
         .persistentMapping = false,
@@ -62,6 +62,17 @@ auto Renderer::SceneGeometry::Initialize(const Graphics::GraphicsContext &contex
   };
 
   DrawBuffers.Counts = CHECK_RES(Graphics::Buffer::Create(context, countInfo));
+
+  Graphics::BufferCreationInfo prefixSumInfo = {
+      .size = sizeof(uint32_t) * 4 * (MaxDrawsPerPass / (64 * 4)),
+      .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .stagingBuffer = false,
+      .persistentMapping = false,
+      .debugName = "Prefix sum info",
+  };
+
+  DrawBuffers.PrefixSumInfo = CHECK_RES(Graphics::Buffer::Create(context, prefixSumInfo));
 
 #ifndef NDEBUG
   Graphics::BufferCreationInfo debugInfo = {

@@ -241,10 +241,6 @@ function snap.mousemoved(x, y, dx, dy)
   end
 end
 
-function update(dt)
-
-end
-
 local deltaTimestamp = snap.timer.getTime()
 local startupSequence = {
   function()
@@ -283,7 +279,7 @@ while true do
     print("Requesting snapshot creation")
   end
 
-  snap.graphics.acquireCommandContext("Graphics", createSnapshot)
+  snap.graphics.acquireCommandContext("Compute", createSnapshot)
 
   createSnapshot = false
 
@@ -300,15 +296,18 @@ while true do
   snap.editor.setRelativeMousePosition(GetViewportRelativeMousePosition())
   SnapEngine.keybindings.runCallbacks();
 
-  update(delta)
-
   snap.graphics.setWindingOrder("cw")
+
+  scene:updateDrawState();
+
+  local computeCommands = snap.graphics.submitCommands()
+  snap.graphics.acquireCommandContext("Graphics", createSnapshot)
 
   if startupSequence[frameIndex] then
     startupSequence[frameIndex]()
   end
 
-  -- probe:render()
+  probe:render()
   if snap.internal.fullscreen then
     camera:setDimensions(snap.graphics.getDimensions())
 
@@ -332,7 +331,7 @@ while true do
     snapshot = newSnapshot
   end
 
-  commandBufferChannel:push(commands)
+  commandBufferChannel:push({ commands, computeCommands })
 end
 
 collectgarbage("collect")

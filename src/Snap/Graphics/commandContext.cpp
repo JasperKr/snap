@@ -1,11 +1,16 @@
 #include "commandContext.hpp"
 #include "Graphics/FrameGraph/virtualCommandBuffer.hpp"
+#include "Graphics/renderState.hpp"
+#include "Modules/error.hpp"
 #include "Modules/object.hpp"
+#include <cstdint>
 #include <memory>
 
 namespace Graphics {
 
 auto CommandContext::Create(const GraphicsContext &context, uint32_t queueFamily) -> Result<Ref<CommandContext>> {
+  ERR_ASSERT(queueFamily != UINT32_MAX);
+
   Ref<CommandContext> commandContext = Ref<CommandContext>::Make();
 
   commandContext->CommandTimelineValue = Graphics::semaphoreManager.NewSemaphoreValue();

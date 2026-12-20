@@ -210,6 +210,7 @@ struct SceneGeometry {
     Ref<Graphics::Buffer> NodeInfoA;
     Ref<Graphics::Buffer> NodeInfoB;
     Ref<Graphics::Buffer> DrawCommands;
+    Ref<Graphics::Buffer> PrefixSumInfo;
 #ifndef NDEBUG
     Ref<Graphics::Buffer> DebugInfo;
     std::vector<Ref<Graphics::BufferReadback>> debugInfoReadbacks;

@@ -1,6 +1,7 @@
 #include "Graphics/semaphoreManager.hpp"
 #include "Graphics/allocations.hpp"
 #include "Graphics/commandContext.hpp"
+#include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
 
 #include "Modules/Helpers/utils.hpp"
@@ -18,6 +19,13 @@
 namespace Graphics {
 
 auto SemaphoreManager::GetSemaphoreValue() -> uint64_t {
+  auto *context = GetCurrentGraphicsContext();
+
+  if (context->currentlyReordering) {
+    // While reordering, we use the timeline value from the last issued commandContext, recorded this frame.
+    return context->lastCommandTimelineValue;
+  }
+
   if (Graphics::GetDeferredDestructionAllowed()) {
     return GetCurrentCommandContext()->CommandTimelineValue;
   }

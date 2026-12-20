@@ -1,12 +1,12 @@
 #pragma once
 
-#include "Modules/Helpers/hasher.hpp"
 #include "Modules/stackVector.hpp"
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vulkan/vulkan_core.h>
+
 namespace Graphics {
 
 inline auto GetIsCurrentlyRendering() -> bool & {
@@ -94,30 +94,24 @@ constexpr uint32_t MAX_BOUND_VERTEX_BUFFERS = 8;
 
 struct KeyElement {
   KeyElement() = default;
-  KeyElement(const char *key) : Key(key) {}             // NOLINT
-  KeyElement(std::string_view key) : Key(key.data()) {} // NOLINT
-  explicit KeyElement(std::string_view key, uint32_t index) : Key(key.data()), Index(index) {}
+  KeyElement(const char *key) : Key(key) {} // NOLINT
+  KeyElement(std::string_view key);         // NOLINT
+  explicit KeyElement(std::string_view key, uint32_t index);
 
   const char *Key = nullptr;
   uint32_t Index = UINT32_MAX;
 
-  [[nodiscard]] auto Matches(std::string_view key) const -> bool { return Key == key; }
+  [[nodiscard]] auto Matches(std::string_view key) const -> bool;
 
-  [[nodiscard]] auto Matches(const char *key) const -> bool { return Matches(std::string_view{key}); }
+  [[nodiscard]] auto Matches(const char *key) const -> bool;
 
-  [[nodiscard]] auto GetIndex() const -> std::optional<uint32_t> { return Index == UINT32_MAX ? std::nullopt : std::optional<uint32_t>{Index}; }
+  [[nodiscard]] auto GetIndex() const -> std::optional<uint32_t>;
 
-  [[nodiscard]] auto IsIndexingKey() const -> bool { return Index != UINT32_MAX; }
+  [[nodiscard]] auto IsIndexingKey() const -> bool;
 
-  [[nodiscard]] auto ToString() const -> std::string {
-    if (Index != UINT32_MAX) {
-      return std::string(Key) + "[" + std::to_string(Index) + "]";
-    }
+  [[nodiscard]] auto ToString() const -> std::string;
 
-    return Key;
-  }
-
-  auto operator==(const KeyElement &other) const -> bool { return std::string_view(Key) == std::string_view(other.Key) && Index == other.Index; }
+  auto operator==(const KeyElement &other) const -> bool;
 };
 
 // While a max limit on resource depth is a bit annoying
@@ -128,15 +122,7 @@ using ResourceKey = Math::StackVector<KeyElement, MAX_KEY_ELEMENTS>;
 using ResolvedKey = uint32_t;
 
 struct ResourceKeyHash {
-  auto operator()(const ResourceKey &key) const -> size_t {
-    Hash::Hasher hasher;
-    for (const auto &element : key) {
-      hasher.Add(element.Key);
-      hasher.Add(element.Index);
-    }
-
-    return hasher.Get();
-  }
+  auto operator()(const ResourceKey &key) const -> size_t;
 };
 
 } // namespace Graphics

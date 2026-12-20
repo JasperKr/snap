@@ -24,7 +24,7 @@ void computeMain(uint invocationID: SV_DispatchThreadID) {
   if (invocationID < 6)
     count = ClusterCount[invocationID];
   else
-    count = RenderInfoCount[invocationID - 6];
+    count = RenderInfoCount[invocationID - 6] / 4;
 
   uint dispatchCount = (count + 63) / 64;
   DrawInfo[invocationID] = VkDrawMeshTasksIndirectCommandEXT(dispatchCount, 1, 1);

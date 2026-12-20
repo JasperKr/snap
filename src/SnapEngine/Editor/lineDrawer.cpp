@@ -94,8 +94,6 @@ auto LineDrawer::Render(const Graphics::GraphicsContext &context, Camera &camera
     return {};
   }
 
-  PrintInfo("#OverlayLines {}", OverlayLines.size());
-
   Graphics::RenderState::SetShader(Shader);
   Graphics::RenderState::SetDepthMode(true, false, VK_COMPARE_OP_GREATER);
 

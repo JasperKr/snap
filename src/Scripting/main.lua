@@ -111,14 +111,16 @@ function snap.draw()
       snap.event.quit()
       return
     end
-    if snap.timer.getTime() - startTime > 120 then
+    if snap.timer.getTime() - startTime > 10 then
       error("Timeout")
     end
 
-    local cmdBuffer = commandsChannel:demand(0.01)
-    while cmdBuffer do
-      table.insert(commandBuffers, cmdBuffer)
-      cmdBuffer = commandsChannel:pop()
+    local cmdBufferData = commandsChannel:demand(0.01)
+    while cmdBufferData do
+      for i, cmdBuffer in ipairs(cmdBufferData) do
+        table.insert(commandBuffers, cmdBuffer)
+      end
+      cmdBufferData = commandsChannel:pop()
       gotBuffer = true
     end
   end

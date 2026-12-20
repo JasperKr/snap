@@ -79,6 +79,7 @@ struct GraphicsContext {
   mutable VkCommandBuffer commandBuffer;
 
   bool currentlyReordering = false;
+  uint64_t lastCommandTimelineValue;
 };
 
 } // namespace Graphics

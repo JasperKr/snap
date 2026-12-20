@@ -245,6 +245,7 @@ add_library(snap_core OBJECT
     Graphics/allocator.cpp
     Graphics/commandContext.cpp
     Graphics/commandContextPool.cpp
+    Graphics/graphicsState.cpp
 
 # Frame Graph
     Graphics/FrameGraph/framegraph.cpp
@@ -326,6 +327,7 @@ add_library(snap_core OBJECT
 target_precompile_headers(snap_core PRIVATE
   Modules/error.hpp
   Modules/console.hpp
+  Modules/object.hpp
 )
 
 target_include_directories(snap_core

@@ -156,14 +156,6 @@ struct CmdBufferSubmitInfo {
 inline auto SubmitCommandBuffers(Graphics::GraphicsContext &context, const std::vector<CmdBufferSubmitInfo> &buffers) -> Error {
   ZoneScoped;
 
-  assert(buffers.size() == 1);
-
-  std::vector<VkCommandBufferSubmitInfo> commandBufferInfos(buffers.size());
-  for (size_t i = 0; i < buffers.size(); i++) {
-    commandBufferInfos.at(i).sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-    commandBufferInfos.at(i).commandBuffer = buffers.at(i).buffer;
-  }
-
   VkSemaphoreSubmitInfo waitInfo = {};
   waitInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
   waitInfo.semaphore = context.imageAvailable[context.frameIndex];
@@ -177,18 +169,33 @@ inline auto SubmitCommandBuffers(Graphics::GraphicsContext &context, const std::
   signalInfo.semaphore = context.renderFinished.at(context.swapchainImageIndex);
   signalInfo.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
 
-  VkSubmitInfo2 submitInfo = {};
-  submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
-  submitInfo.waitSemaphoreInfoCount = 1;
-  submitInfo.pWaitSemaphoreInfos = &waitInfo;
-  submitInfo.commandBufferInfoCount = static_cast<uint32_t>(commandBufferInfos.size());
-  submitInfo.pCommandBufferInfos = commandBufferInfos.data();
-  submitInfo.signalSemaphoreInfoCount = 1;
-  submitInfo.pSignalSemaphoreInfos = &signalInfo;
-
-  {
+  for (const auto &info : buffers) {
     ZoneScopedN("Submit command buffer to queue");
-    CHECK_NEW_ERR(vkQueueSubmit2(context.queues.at(buffers.front().queueFamily), 1, &submitInfo, context.inFlight[context.frameIndex]));
+
+    VkCommandBufferSubmitInfo cmdbufferSubmitInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+        .commandBuffer = info.buffer,
+    };
+
+    VkSubmitInfo2 submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
+    submitInfo.commandBufferInfoCount = 1;
+    submitInfo.pCommandBufferInfos = &cmdbufferSubmitInfo;
+    VkFence fence = VK_NULL_HANDLE;
+
+    if (info.queueFamily == context.graphicsQueueFamily) {
+      submitInfo.waitSemaphoreInfoCount = 1;
+      submitInfo.pWaitSemaphoreInfos = &waitInfo;
+      submitInfo.signalSemaphoreInfoCount = 1;
+      submitInfo.pSignalSemaphoreInfos = &signalInfo;
+
+      fence = context.inFlight[context.frameIndex];
+    }
+
+    auto *queue = context.queues.at(info.queueFamily);
+
+    CHECK_NULL(queue);
+    CHECK_NEW_ERR(vkQueueSubmit2(queue, 1, &submitInfo, fence));
   }
 
   auto timelineValue = CHECK_RES(Graphics::semaphoreManager.UpdateSemaphoreValues(context));
@@ -209,7 +216,10 @@ inline auto SubmitCommandBuffers(Graphics::GraphicsContext &context, const std::
       submitTimeline.signalSemaphoreInfoCount = 1;
       submitTimeline.pSignalSemaphoreInfos = &timelineSignalInfo;
 
-      CHECK_NEW_ERR(vkQueueSubmit2(context.queues.at(context.graphicsQueueFamily), 1, &submitTimeline, VK_NULL_HANDLE));
+      auto *queue = context.queues.at(context.graphicsQueueFamily);
+
+      CHECK_NULL(queue);
+      CHECK_NEW_ERR(vkQueueSubmit2(queue, 1, &submitTimeline, VK_NULL_HANDLE));
     }
   }
 
@@ -234,6 +244,7 @@ auto Present(Graphics::GraphicsContext &context, const std::vector<Ref<CommandCo
   orderedSemaphoreValues.reserve(commands.size());
   for (const auto &command : commands) {
     orderedSemaphoreValues.emplace_back(command->CommandTimelineValue);
+    context.lastCommandTimelineValue = command->CommandTimelineValue;
   }
 
   Graphics::semaphoreManager.QueueTimelineValues(orderedSemaphoreValues);

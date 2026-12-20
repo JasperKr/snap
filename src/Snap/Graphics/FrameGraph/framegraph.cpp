@@ -37,8 +37,9 @@
 namespace Graphics {
 
 auto FrameGraph::Submit(const GraphicsContext &context, std::vector<VirtualCommandBuffer *> &newCommandBuffers) -> Error {
-
   uint16_t idx = 1UL;
+
+  commandBuffers.clear();
 
   for (auto &commandBuffer : newCommandBuffers) {
     commandBuffers.emplace_back(commandBuffer);
@@ -924,6 +925,8 @@ auto FrameGraph::Compile(const GraphicsContext &context) -> Error {
   std::ranges::iota(commands, 0);
 
   for (const auto &cmdBuffer : commandBuffers) {
+    ERR_ASSERT(cmdBuffer->queueFamily != UINT32_MAX);
+
     cmdBuffer->threadInfo.StartCommandWriting();
   }
 
@@ -1021,9 +1024,7 @@ auto FrameGraph::Write(const GraphicsContext &context, VkCommandBuffer cmdBuffer
     if (!level.userBarriers.empty()) {
       for (const CommandIndex barrier : level.userBarriers) {
         const auto &command = std::get<Args::VkCmdPipelineBarrier2>(GetCommand(commands.at(barrier)).data);
-        // const auto *callable = get_if_derived<Callable>(command.data);
 
-        // CHECK_ERR(callable->Call(cmdBuffer));
         memoryBarriers.append_range(command.memoryBarriers);
         imageMemoryBarriers.append_range(command.imageMemoryBarriers);
         bufferMemoryBarriers.append_range(command.bufferMemoryBarriers);

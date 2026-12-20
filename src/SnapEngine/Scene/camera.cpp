@@ -28,6 +28,7 @@
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
+#include "Scene/volume.hpp"
 #include "Wrap/wrap.hpp"
 #include "renderer.hpp"
 #include <algorithm>
@@ -716,6 +717,7 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
 
   auto frustum = drawData.Matrices.GetFrustum();
 
+  CHECK_ERR(scene.RunPreRenderCommands(context));
   CHECK_ERR(scene.PrepareDrawLists(context, frustum, *this));
 
   Graphics::RenderState::PushDebugMarker("Draw Models");
@@ -744,7 +746,10 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
   }
 
   CHECK_ERR(scene.DrawTransparentModels(context, *this));
-  CHECK_ERR(ApplyVolumetricLighting(context));
+
+  if (scene.world.count<Volume>() > 0) {
+    CHECK_ERR(ApplyVolumetricLighting(context)); // TODO: Skip if not volumes present / visible?
+  }
 
   Graphics::RenderState::PopDebugMarker();
 

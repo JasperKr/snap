@@ -1,5 +1,6 @@
 #include "scene.hpp"
 #include "Editor/editor.hpp"
+#include "Editor/graphicsDebugTools.hpp"
 #include "Graphics/buffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/draw.hpp"
@@ -66,6 +67,7 @@
 #include <imgui.h>
 #include <lua.hpp>
 #include <public/tracy/Tracy.hpp>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -87,13 +89,9 @@ auto LuaScene::LoadBinding(lua_State *state) -> int {
   return 0;
 }
 
-auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frustum, const Camera &camera) -> Error {
+auto Scene::RunPreRenderCommands(const GraphicsContext &context) -> Error {
   auto &renderer = Renderer::RendererInstance;
   auto &manager = renderer.GetShaderManager();
-
-  size_t count = world.count<Geometry>();
-  uint32_t lodTreeUpperBound = 0;
-  world.each<Geometry>([&lodTreeUpperBound](const Geometry &geometry) -> void { lodTreeUpperBound = std::max(geometry.lodBvhDepth, lodTreeUpperBound); });
 
   CHECK_ERR(renderer.NewFrame(context));
 
@@ -108,42 +106,24 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     system.run();
   }
 
-  // auto &tctx = GetThreadContext();
+  return {};
+}
 
-  // if (context.computeQueueFamily != UINT32_MAX) {
-  //   tctx.cmdBuffers.emplace_back(tctx.commandBuffer);
-
-  //   thread_local ::Graphics::VirtualCommandBuffer commandBuffer{};
-
-  //   if (!commandBuffer.initialized) {
-  //     commandBuffer.threadInfo.Initialize(&commandBuffer);
-  //     commandBuffer.initialized = true;
-  //   }
-
-  //   commandBuffer.Reset();
-  //   commandBuffer.queueFamily = context.graphicsQueueFamily;
-
-  //   tctx.commandBuffer = &commandBuffer;
-  // }
-
+auto Scene::RefitAccelerationStructures(const GraphicsContext &context) -> Error {
   CHECK_ERR(UpdateBLASesAndTLASInstances());
   CHECK_ERR(FinalizePreRenderUploads());
 
-  // if (context.computeQueueFamily != UINT32_MAX) {
-  //   tctx.cmdBuffers.emplace_back(tctx.commandBuffer);
+  return {};
+}
 
-  //   thread_local ::Graphics::VirtualCommandBuffer commandBuffer{};
+auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frustum, const Camera &camera) -> Error {
+  auto &renderer = Renderer::RendererInstance;
+  auto &manager = renderer.GetShaderManager();
+  auto &geometryBuffers = renderer.Geometry.DrawBuffers;
 
-  //   if (!commandBuffer.initialized) {
-  //     commandBuffer.threadInfo.Initialize(&commandBuffer);
-  //     commandBuffer.initialized = true;
-  //   }
-
-  //   commandBuffer.Reset();
-  //   commandBuffer.queueFamily = context.graphicsQueueFamily;
-
-  //   tctx.commandBuffer = &commandBuffer;
-  // }
+  size_t count = world.count<Geometry>();
+  uint32_t lodTreeUpperBound = 0;
+  world.each<Geometry>([&lodTreeUpperBound](const Geometry &geometry) -> void { lodTreeUpperBound = std::max(geometry.lodBvhDepth, lodTreeUpperBound); });
 
   // Prepare model transform buffer
 
@@ -237,32 +217,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   CHECK_ERR(UniformWriter::Send(selectLods, "Threshold", renderer.LodThreshold));
 
-  // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
-  //     context, "Node info", geometryBuffers.NodeInfoA,
-  //     [](const uint8_t *data, uint64_t size) -> std::string {
-  //       auto const *arr = reinterpret_cast<std::pair<uint32_t, uint32_t> const *>(data); // NOLINT
-  //       std::string str;
-
-  //       for (int i = 0; i < 6; i++) {
-  //         str = std::format("{}Mesh: {}, Node: {}\n", str, arr[i].first, arr[i].second); // NOLINT
-  //       }
-  //       return str;
-  //     },
-  //     0, sizeof(uint32_t) * 2 * 6));
-
-  // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
-  //     context, "Counts", geometryBuffers.Counts,
-  //     [](const uint8_t *data, uint64_t size) -> std::string {
-  //       auto const *arr = reinterpret_cast<uint32_t const *>(data); // NOLINT
-  //       std::string str;
-
-  //       for (int i = 0; i < 6; i++) {
-  //         str = std::format("{}Count: {}\n", str, arr[i]); // NOLINT
-  //       }
-  //       return str;
-  //     },
-  //     0, sizeof(uint32_t) * 6));
-
   VkMemoryBarrier2 memoryBarrier{
       .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
       .pNext = nullptr,
@@ -287,13 +241,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     auto &otherBuffer = NodeBuffers.at((i + 1U) & 1U);
 
     RenderState::SetShader(lodsIndirect);
-
-    // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
-    //     context, "Node count", geometryBuffers.Counts,
-    //     [](const uint8_t *data, uint64_t size) -> std::string {
-    //       return std::format("Count: {}", *reinterpret_cast<uint32_t const *>(data)); // NOLINT
-    //     },
-    //     range.x, range.y));
 
     CHECK_ERR(lodsIndirect->Send(context, "NodeCount", {geometryBuffers.Counts, StorageBuffer::read, range.x, range.y}));
     //6 for final draws, 6 for prefix sums, 1 for lod selection loop
@@ -331,8 +278,10 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   RenderState::SetShader(prefixSum);
   CHECK_ERR(prefixSum->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, RenderInfoRange.x, RenderInfoRange.y}));
+  CHECK_ERR(prefixSum->Send(context, "PrefixInfos", {geometryBuffers.PrefixSumInfo, StorageBuffer::readwrite}));
 
   for (uint32_t i = 0; i < 6; i++) {
+    CHECK_ERR(geometryBuffers.PrefixSumInfo->Clear(context, 0, 0, geometryBuffers.PrefixSumInfo->size));
     CHECK_ERR(prefixSum->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(i), StorageBuffer::readwrite}));
     CHECK_ERR(UniformWriter::Send(prefixSum, "MaterialVariant", i));
     CHECK_ERR(DispatchIndirect(context, geometryBuffers.DrawCommands, (i + 6) * 16));
@@ -817,6 +766,14 @@ auto LuaScene::Update(lua_State *state) -> int {
   return 0;
 }
 
+auto LuaScene::UpdateDrawState(lua_State *state) -> int {
+  auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
+
+  LUA_CK_ERR(scene->RefitAccelerationStructures(*GetCurrentGraphicsContext()));
+
+  return 0;
+}
+
 auto LuaScene::DrawUiElement(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
 
@@ -844,6 +801,7 @@ const ::LuaWrap::LuaClass SceneLuaClass{
         {
             {"drawUIElement", LuaScene::DrawUiElement},
             {"update", LuaScene::Update},
+            {"updateDrawState", LuaScene::UpdateDrawState},
             {"newModel", LuaModel::Create},
             {"newShape", LuaShape::Create},
             {"newLOD", LuaLevelOfDetail::Create},
