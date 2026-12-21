@@ -57,7 +57,7 @@ struct MoveData {
   std::vector<Transform *> Transforms;
   Math::Vec3 Origin;
 
-  int AxisHovered;
+  TransformAxis AxisHovered = TransformAxis::None;
 
   TransformAxis Axis = TransformAxis::None;
   TransformMode Mode = TransformMode::None;

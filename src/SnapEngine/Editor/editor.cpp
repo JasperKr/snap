@@ -579,25 +579,25 @@ auto CheckGizmoIntersection() -> void {
   auto scale = (Editor::MoveInfo.Origin - ray.Origin).Length() * 0.15F;
 
   float dist = -1.0F;
-  Editor::MoveInfo.AxisHovered = 0;
+  Editor::MoveInfo.AxisHovered = TransformAxis::None;
 
   if (Editor::MoveInfo.Mode == TransformMode::Translate || Editor::MoveInfo.Mode == TransformMode::Scale) {
     auto xIntersection = ray.IntersectCapsule(Editor::MoveInfo.Origin, Editor::MoveInfo.Origin + Math::Vec3{scale, 0, 0}, scale * 0.1F);
     if ((dist < 0.0F || xIntersection < dist) && xIntersection >= 0.0F) {
       dist = xIntersection;
-      Editor::MoveInfo.AxisHovered = 1;
+      Editor::MoveInfo.AxisHovered = TransformAxis::X;
     }
 
     auto yIntersection = ray.IntersectCapsule(Editor::MoveInfo.Origin, Editor::MoveInfo.Origin + Math::Vec3{0, scale, 0}, scale * 0.1F);
     if ((dist < 0.0F || yIntersection < dist) && yIntersection >= 0.0F) {
       dist = yIntersection;
-      Editor::MoveInfo.AxisHovered = 2;
+      Editor::MoveInfo.AxisHovered = TransformAxis::Y;
     }
 
     auto zIntersection = ray.IntersectCapsule(Editor::MoveInfo.Origin, Editor::MoveInfo.Origin + Math::Vec3{0, 0, scale}, scale * 0.1F);
     if ((dist < 0.0F || zIntersection < dist) && zIntersection >= 0.0F) {
       dist = zIntersection;
-      Editor::MoveInfo.AxisHovered = 3;
+      Editor::MoveInfo.AxisHovered = TransformAxis::Z;
     }
   } else if (Editor::MoveInfo.Mode == TransformMode::Rotate) {
     const float r90 = std::numbers::pi * 0.5F;
@@ -605,19 +605,19 @@ auto CheckGizmoIntersection() -> void {
     auto xIntersection = ray.IntersectTorus(Editor::MoveInfo.Origin, Math::Conversions::ToQuaternion(Math::EulerAngle{0, r90, 0}), scale, scale * 0.1F);
     if ((dist < 0.0F || xIntersection < dist) && xIntersection >= 0.0F) {
       dist = xIntersection;
-      Editor::MoveInfo.AxisHovered = 1;
+      Editor::MoveInfo.AxisHovered = TransformAxis::X;
     }
 
     auto yIntersection = ray.IntersectTorus(Editor::MoveInfo.Origin, Math::Conversions::ToQuaternion(Math::EulerAngle{r90, 0, 0}), scale, scale * 0.1F);
     if ((dist < 0.0F || yIntersection < dist) && yIntersection >= 0.0F) {
       dist = yIntersection;
-      Editor::MoveInfo.AxisHovered = 2;
+      Editor::MoveInfo.AxisHovered = TransformAxis::Y;
     }
 
     auto zIntersection = ray.IntersectTorus(Editor::MoveInfo.Origin, Math::Conversions::ToQuaternion(Math::EulerAngle{0, 0, 0}), scale, scale * 0.1F);
     if ((dist < 0.0F || zIntersection < dist) && zIntersection >= 0.0F) {
       dist = zIntersection;
-      Editor::MoveInfo.AxisHovered = 3;
+      Editor::MoveInfo.AxisHovered = TransformAxis::Z;
     }
   }
 }
@@ -646,7 +646,7 @@ auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
     LastSelectedEntities = Editor::SelectedEntities;
   }
 
-  if (pickReadbackResult != std::nullopt) {
+  if (pickReadbackResult != std::nullopt && Editor::MoveInfo.AxisHovered == TransformAxis::None) {
     auto &pickResult = pickReadbackResult.value();
 
     scene->world.each<Geometry>([&](flecs::entity entity, const Geometry &geometry) -> void {
@@ -660,6 +660,10 @@ auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
         }
       }
     });
+  }
+
+  if (Editor::MoveInfo.AxisHovered != TransformAxis::None && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    Editor::SetTransformAxis(Editor::MoveInfo.AxisHovered);
   }
 
   Editor::MoveInfo.Transforms.clear();
@@ -1289,20 +1293,27 @@ inline auto DrawScaleWidget(const Math::Vec3 &origin, const Math::Vec3 &directio
 }
 
 inline auto DrawRotationWidget(const Math::Vec3 &origin, const Math::Vec3 &upward, const Math::Vec3 &right, float radius, Math::PackedColor color,
-                               float thickness) {
-  constexpr int segments = 64;
-  constexpr float stepsize = (std::numbers::pi * 2.0F) / float(segments);
+                               float thickness, bool drawSnappingMarkers) {
+  constexpr int segments = 36;
+  constexpr float stepsize = (std::numbers::pi_v<float> * 2.0F) / float(segments);
 
   auto &lineDrawer = Renderer::RendererInstance.GetLineDrawer();
 
   Math::Vec3 forward = upward.Cross(right);
   Math::Vec3 previousPosition = right * radius + origin;
 
-  for (float theta = stepsize; theta <= std::numbers::pi * 2.0F; theta += stepsize) {
+  for (float theta = stepsize; theta <= std::numbers::pi_v<float> * 2.0F; theta += stepsize) {
     Math::Vec2 current = Math::Vec2(std::cos(theta), std::sin(theta));
     Math::Vec3 position = (right * current.x + forward * current.y) * radius + origin;
-
     lineDrawer.OverlayLine(position, previousPosition, color, thickness);
+
+    if (drawSnappingMarkers) {
+      Math::Vec3 lineFirstPosition = (right * current.x + forward * current.y) * radius * 1.05F + origin;
+      Math::Vec3 lineSecondPosition = (right * current.x + forward * current.y) * radius * 1.15F + origin;
+
+      lineDrawer.OverlayLine(lineFirstPosition, lineSecondPosition, Math::PackedColor(0.75F, 0.75F, 0.75F, 1.0F), thickness * 0.5F);
+    }
+
     previousPosition = position;
   }
 }
@@ -1325,9 +1336,9 @@ auto Editor::DrawGizmo() -> void {
 
   const float hoveredMultiplier = 1.1F;
 
-  float m_x = MoveInfo.AxisHovered == 1 ? hoveredMultiplier : 1.0F;
-  float m_y = MoveInfo.AxisHovered == 2 ? hoveredMultiplier : 1.0F;
-  float m_z = MoveInfo.AxisHovered == 3 ? hoveredMultiplier : 1.0F;
+  float m_x = MoveInfo.AxisHovered == TransformAxis::X ? hoveredMultiplier : 1.0F;
+  float m_y = MoveInfo.AxisHovered == TransformAxis::Y ? hoveredMultiplier : 1.0F;
+  float m_z = MoveInfo.AxisHovered == TransformAxis::Z ? hoveredMultiplier : 1.0F;
 
   switch (MoveInfo.Mode) {
   case TransformMode::Translate:
@@ -1336,9 +1347,9 @@ auto Editor::DrawGizmo() -> void {
     DrawArrow(MoveInfo.Origin, Math::Vec3{0.0F, 0.0F, 1.0F}, arrowLength * m_z, arrowHeadLength * m_z, arrowHeadWidth * m_z, z_axis, thickness * m_z);
     break;
   case TransformMode::Rotate:
-    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{1.0F, 0.0F, 0.0F}, Math::Vec3{0.0F, 1.0F, 0.0F}, scale * m_x, x_axis, thickness * m_x);
-    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{0.0F, 1.0F, 0.0F}, Math::Vec3{0.0F, 0.0F, 1.0F}, scale * m_y, y_axis, thickness * m_y);
-    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{0.0F, 0.0F, 1.0F}, Math::Vec3{1.0F, 0.0F, 0.0F}, scale * m_z, z_axis, thickness * m_z);
+    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{1.0F, 0.0F, 0.0F}, Math::Vec3{0.0F, 1.0F, 0.0F}, scale * m_x, x_axis, thickness * m_x, false);
+    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{0.0F, 1.0F, 0.0F}, Math::Vec3{0.0F, 0.0F, 1.0F}, scale * m_y, y_axis, thickness * m_y, false);
+    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{0.0F, 0.0F, 1.0F}, Math::Vec3{1.0F, 0.0F, 0.0F}, scale * m_z, z_axis, thickness * m_z, false);
     break;
   case TransformMode::Scale:
     DrawScaleWidget(MoveInfo.Origin, Math::Vec3{1.0F, 0.0F, 0.0F}, arrowLength * m_x, arrowHeadWidth * m_x, x_axis, thickness * m_x);

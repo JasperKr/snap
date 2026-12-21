@@ -121,6 +121,7 @@ SnapEngine.keybindings.addAction("Gizmo - xy-plane", snap.editor.setTransformAxi
 
 SnapEngine.keybindings.addAction("Gizmo - xyz freeform", snap.editor.setTransformAxis, "xyz")
 SnapEngine.keybindings.addAction("Gizmo - Cancel", snap.editor.cancelTransform)
+SnapEngine.keybindings.addAction("Gizmo - Finalize", snap.editor.applyTransform)
 
 SnapEngine.keybindings.addBinding({
   action = "Gizmo - Translate",
@@ -188,6 +189,11 @@ SnapEngine.keybindings.addBinding(
 SnapEngine.keybindings.addBinding({
   action = "Gizmo - Cancel",
   rising = "escape",
+})
+
+SnapEngine.keybindings.addBinding({
+  action = "Gizmo - Finalize",
+  rising = 1,
 })
 
 SnapEngine.keybindings.addAction("Toggle Fullscreen Viewport", ToggleFullscreen)
