@@ -12,7 +12,7 @@
 namespace Engine {
 
 struct Shape {
-  auto DrawGUI(flecs::entity entity) const -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void;
 };
 
 static const Type shapeType = Type("Shape");

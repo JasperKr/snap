@@ -16,7 +16,7 @@ namespace Engine::Physics {
 struct ConvexHullShape {
   JPH::ConvexHullShape shape;
 
-  auto DrawGUI(flecs::entity entity) const -> void {}
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {}
 };
 
 static const Type convexHullShapeType = Type("ConvexHullShape");

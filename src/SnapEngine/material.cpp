@@ -109,7 +109,7 @@ auto LuaMaterial::wrap_getAlphaMode(lua_State *state) -> int {
 }
 
 // NOLINTNEXTLINE
-auto Material::DrawGUI(flecs::entity entity) -> void {
+auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void {
   // ImGui::Text("Cull Mode: %s", LuaCullModeEnum.ToString(cullMode).c_str());
   // ImGui::Text("Alpha Mode: %s", LuaAlphaModeEnum.ToString(alphaMode).c_str());
 

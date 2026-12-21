@@ -16,7 +16,7 @@ namespace Engine::Physics {
 struct HeightFieldShape {
   JPH::HeightFieldShape shape;
 
-  auto DrawGUI(flecs::entity entity) const -> void {}
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {}
 };
 
 static const Type heightFieldShapeType = Type("HeightFieldShape");

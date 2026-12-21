@@ -219,7 +219,7 @@ struct Camera { // NOLINT
 
   auto InvalidateHistory() -> void;
   auto ReleaseRendertargets() -> Error;
-  auto DrawGUI(flecs::entity entity) -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
 
   static constexpr VkImageSubresourceRange BaseMipRange = VkImageSubresourceRange{
       .baseMipLevel = 0,

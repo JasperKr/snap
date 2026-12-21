@@ -9,16 +9,16 @@ struct LocalBounds {
   BoundingSphere SphereBounds;
   BoundingBox BoxBounds;
 
-  auto DrawGUI(flecs::entity entity) const -> void {
-    SphereBounds.DrawGUI(entity);
-    BoxBounds.DrawGUI(entity);
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {
+    SphereBounds.DrawGUI(entity, entityList);
+    BoxBounds.DrawGUI(entity, entityList);
   }
 };
 
 struct WorldBounds {
   BoundingBox BoxBounds;
 
-  auto DrawGUI(flecs::entity entity) const -> void { BoxBounds.DrawGUI(entity); }
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void { BoxBounds.DrawGUI(entity, entityList); }
 };
 
 } // namespace Engine

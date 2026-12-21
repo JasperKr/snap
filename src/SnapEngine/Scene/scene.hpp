@@ -20,11 +20,11 @@ You can use Jolt/Jolt.h in your precompiled header to speed up compilation.
 #include <vector>
 
 struct DrawGuiFuncStorage {
-  std::function<void(flecs::entity)> func;
+  std::function<void(flecs::entity, const std::vector<flecs::entity> &)> func;
   bool defaultOpen;
 };
 
-template <typename T> using DrawGuiFunction = std::function<void(T *, flecs::entity)>;
+template <typename T> using DrawGuiFunction = std::function<void(T *, flecs::entity, const std::vector<flecs::entity> &)>;
 
 namespace Engine {
 
@@ -67,7 +67,10 @@ struct Scene : Object {
 private:
   template <typename T> auto AddGuiMethod(const DrawGuiFunction<T> &drawFunction, bool defaultOpen = false) -> void {
     drawFunctions[world.component<T>().id()] =
-        DrawGuiFuncStorage{.func = [drawFunction](flecs::entity entity) -> auto { drawFunction(entity.try_get_mut<T>(), entity); }, .defaultOpen = defaultOpen};
+        DrawGuiFuncStorage{.func = [drawFunction](flecs::entity entity, const std::vector<flecs::entity> &entityList) -> auto {
+                             drawFunction(entity.try_get_mut<T>(), entity, entityList);
+                           },
+                           .defaultOpen = defaultOpen};
   }
 
   static auto FinalizePreRenderUploads() -> Error;

@@ -66,6 +66,6 @@ auto LuaShape::Create(lua_State *state) -> int {
   return 1;
 }
 
-auto Shape::DrawGUI(flecs::entity entity) const -> void {}
+auto Shape::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {}
 
 } // namespace Engine

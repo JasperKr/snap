@@ -18,7 +18,7 @@ struct LightProbe {
   int32_t EnvironmentMapIndex = -1;
 
   auto Render(const Transform &transform) -> Error;
-  auto DrawGUI(flecs::entity entity) -> Error;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> Error;
 
   auto WriteToBuffer(std::vector<uint8_t> &buffer, size_t offset, const Transform &transform) const -> void;
 };

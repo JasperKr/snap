@@ -15,7 +15,7 @@ namespace Engine::Physics {
 struct Rigidbody {
   JPH::Body *body;
 
-  auto DrawGUI(flecs::entity entity) const -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void;
 };
 
 static const Type rigidbodyType = Type("Rigidbody");

@@ -9,7 +9,7 @@
 
 namespace Engine {
 
-auto Geometry::DrawGUI(flecs::entity entity) const -> void {}
+auto Geometry::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {}
 
 auto LuaGeometry::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));

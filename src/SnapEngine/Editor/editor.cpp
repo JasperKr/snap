@@ -87,27 +87,42 @@ auto EntityName(const flecs::entity &entity) -> std::string_view {
   return {entityName};
 }
 
-auto DrawEntity(const flecs::entity &entity, bool partOfTree) -> bool {
+struct HierarchyInterfaceInfo {
+  std::vector<uint32_t> selectedEntityIndices;
+  std::vector<flecs::entity> entities;
+  std::vector<bool> preSearchOpenedState;
+  uint32_t currentIndex{};
+  uint32_t clickedEntityIndex{};
+  uint32_t lastClickedEntityIndex{};
+  flecs::entity clickedEntity;
+  bool loadPreSearchState;
+};
+
+auto DrawEntity(const flecs::entity &entity, bool partOfTree, HierarchyInterfaceInfo &info) -> bool {
   auto entityName = EntityName(entity);
 
   ImGui::PushID(static_cast<int>(entity.id()));
-
   ImGuiTreeNodeFlags nodeFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick;
 
   if (std::ranges::contains(Editor::SelectedEntities, entity)) {
     // NOLINTNEXTLINE
     nodeFlags |= ImGuiTreeNodeFlags_Selected;
+    info.selectedEntityIndices.emplace_back(info.currentIndex);
   }
 
   if (partOfTree) {
     ImGui::SetNextItemOpen(true);
   }
 
+  if (info.loadPreSearchState) {
+    ImGui::SetNextItemOpen(info.preSearchOpenedState.at(info.currentIndex));
+  }
+
   bool node = ImGui::TreeNodeEx(entityName.data(), nodeFlags);
 
   if (ImGui::IsItemClicked()) {
-    Editor::SelectedEntities = {entity};
-    Editor::MoveInfo.UpdatedTransformAxis = true;
+    info.clickedEntity = entity;
+    info.clickedEntityIndex = info.currentIndex;
   }
 
   return node;
@@ -146,15 +161,13 @@ inline auto matchesRecursive(const flecs::entity &entity, const std::string_view
   return matches;
 }
 
-auto DrawEntityHierarchy(const flecs::entity &entity, std::string_view filter, std::vector<flecs::entity> &selected) -> void {
-
+auto DrawEntityHierarchy(const flecs::entity &entity, std::string_view filter, std::vector<flecs::entity> &selected, HierarchyInterfaceInfo &info) -> void {
   auto match = matchesRecursive(entity, filter);
   if (match == MatchType::None) {
     return; // Skip entities that don't match the filter
   }
 
   const char *entityName = entity.name();
-
   if (strcmp(entityName, "flecs") == 0 || strcmp(entityName, "Engine") == 0) {
     return; // Skip internal flecs root entity
   }
@@ -165,7 +178,6 @@ auto DrawEntityHierarchy(const flecs::entity &entity, std::string_view filter, s
   }
 
   bool partOfTree = false;
-
   if (!selected.empty()) {
     partOfTree = selected.back() == entity;
 
@@ -178,7 +190,13 @@ auto DrawEntityHierarchy(const flecs::entity &entity, std::string_view filter, s
     }
   }
 
-  bool drawChildren = DrawEntity(entity, partOfTree);
+  bool drawChildren = DrawEntity(entity, partOfTree || (match != MatchType::None && !filter.empty()), info);
+  if (filter.empty() && !info.loadPreSearchState) {
+    info.preSearchOpenedState.emplace_back(drawChildren);
+  }
+
+  info.entities.emplace_back(entity);
+  info.currentIndex++;
 
   if (match == MatchType::This) {
     // If this entity matches, all children should be shown regardless of their names
@@ -186,7 +204,7 @@ auto DrawEntityHierarchy(const flecs::entity &entity, std::string_view filter, s
   }
 
   if (drawChildren) {
-    entity.children([&](flecs::entity child) -> void { DrawEntityHierarchy(child, filter, selected); });
+    entity.children([&](flecs::entity child) -> void { DrawEntityHierarchy(child, filter, selected, info); });
     ImGui::TreePop();
   }
 
@@ -394,6 +412,7 @@ inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> v
       float width = ImGui::CalcTextSize(Gui::Icon_more_horiz).x;
 
       ImGui::SetCursorPosX(widthAvailable - width);
+      ImGui::SetNextItemWidth(std::max(width, 1.0F));
       if (ImGui::SmallButton(Gui::Icon_more_horiz)) {
         ImGui::OpenPopup("Component options");
       }
@@ -433,7 +452,18 @@ inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> v
 
       if (node || wasAnimating) {
         if (!removed) {
-          iter->second.func(entity);
+          static std::vector<flecs::entity> filtered;
+          filtered.clear();
+
+          for (flecs::entity selected : Editor::SelectedEntities) {
+            if (selected.has(componentEntity)) {
+              filtered.emplace_back(selected);
+            }
+          }
+
+          PrintInfo("#Filtered: {}", filtered.size());
+
+          iter->second.func(entity, filtered);
         }
 
         if (node) {
@@ -683,47 +713,88 @@ auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
     Editor::DrawGizmo();
   }
 
-  static bool DrawBoundingBox = false;
-  static bool DrawBoundsRecursively = false;
-
   ImGui::Begin(scene->name.c_str());
 
   static char buf[256] = {};                    // NOLINT
   ImGui::InputText("Search", buf, sizeof(buf)); // NOLINT
-  ImGui::Checkbox("Draw Bounds", &DrawBoundingBox);
   ImGui::SameLine();
-  ImGui::Checkbox("Draw Bounds Recursively", &DrawBoundsRecursively);
-  ImGui::DragFloat("LOD Threshold", &Renderer::RendererInstance.LodThreshold, 0.025F);
 
   ImGui::Separator();
-  ImGui::Text("Entity Hierarchy:");
 
   static float hierarchyHeightRatio = 0.5F; // NOLINT
 
   auto availableHeight = ImGui::GetContentRegionAvail().y;
 
+  static HierarchyInterfaceInfo hierarchyInfo{
+      .selectedEntityIndices = {},
+      .entities = {},
+      .currentIndex = 0,
+      .clickedEntityIndex = UINT32_MAX,
+      .lastClickedEntityIndex = UINT32_MAX,
+      .clickedEntity = {},
+  };
+
+  hierarchyInfo.clickedEntityIndex = UINT32_MAX;
+  hierarchyInfo.clickedEntity = {};
+  hierarchyInfo.currentIndex = 0;
+  hierarchyInfo.entities.clear();
+  hierarchyInfo.selectedEntityIndices.clear();
+  hierarchyInfo.loadPreSearchState = false;
+
+  static bool wasSearching = false;
+
+  if (std::string_view(buf).empty()) { // NOLINT
+    if (wasSearching) {
+      hierarchyInfo.loadPreSearchState = true;
+    } else {
+      hierarchyInfo.preSearchOpenedState.clear();
+    }
+
+    wasSearching = false;
+  } else {
+    wasSearching = true;
+  }
+
   if (ImGui::BeginChild("Entity Hierarchy", ImVec2(0, availableHeight * hierarchyHeightRatio), // NOLINT
                         ImGuiChildFlags_Borders)) {
     scene->world.entity(0).children([&](flecs::entity entity) -> void {
-      DrawEntityHierarchy(entity, std::string_view(buf), SelectedEntityTree); // NOLINT
+      DrawEntityHierarchy(entity, std::string_view(buf), SelectedEntityTree, hierarchyInfo); // NOLINT
     });
   }
   ImGui::EndChild();
 
-  if (DrawBoundingBox) {
-    for (const auto &entity : Editor::SelectedEntities) {
-      auto *worldBounds = entity.try_get_mut<WorldBounds>();
+  static uint32_t lastRenderedEntityCount = 0;
+  if (lastRenderedEntityCount != hierarchyInfo.currentIndex) {
+    hierarchyInfo.lastClickedEntityIndex = UINT32_MAX;
+  }
+  lastRenderedEntityCount = hierarchyInfo.currentIndex;
 
-      if (worldBounds == nullptr) {
-        continue;
+  if (hierarchyInfo.clickedEntityIndex != UINT32_MAX) {
+    if (ImGui::IsKeyDown(ImGuiKey_LeftShift)) {
+
+      if (hierarchyInfo.lastClickedEntityIndex != UINT32_MAX) {
+        uint32_t lowest = std::min(hierarchyInfo.clickedEntityIndex, hierarchyInfo.lastClickedEntityIndex);
+        uint32_t highest = std::max(hierarchyInfo.clickedEntityIndex, hierarchyInfo.lastClickedEntityIndex);
+
+        for (uint32_t index = lowest; index <= highest; index++) {
+          flecs::entity entity = hierarchyInfo.entities.at(index);
+          if (!std::ranges::contains(Editor::SelectedEntities, entity)) {
+            Editor::SelectedEntities.emplace_back(entity);
+          }
+        }
       }
-
-      Renderer::RendererInstance.GetLineDrawer().OverlayWireframeBox(worldBounds->BoxBounds.Min, worldBounds->BoxBounds.Max, {0.7F, 0.7F, 0.7F, 1.0F}, 2.0F);
-
-      if (DrawBoundsRecursively) {
-        DrawTree(entity);
+    } else if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl)) {
+      if (std::ranges::contains(Editor::SelectedEntities, hierarchyInfo.clickedEntity)) {
+        Utils::UnorderedErase(Editor::SelectedEntities, hierarchyInfo.clickedEntity);
+      } else {
+        Editor::SelectedEntities.emplace_back(hierarchyInfo.clickedEntity);
       }
+    } else {
+      Editor::SelectedEntities = {hierarchyInfo.clickedEntity};
     }
+
+    Editor::MoveInfo.UpdatedTransformAxis = true;
+    hierarchyInfo.lastClickedEntityIndex = hierarchyInfo.clickedEntityIndex;
   }
 
   auto cursorPos = ImGui::GetCursorPos();

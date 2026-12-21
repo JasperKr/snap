@@ -16,7 +16,7 @@ namespace Engine::Physics {
 struct SphereShape {
   JPH::SphereShape shape;
 
-  auto DrawGUI(flecs::entity entity) const -> void {}
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {}
 };
 
 static const Type sphereShapeType = Type("SphereShape");

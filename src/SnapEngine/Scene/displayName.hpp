@@ -11,7 +11,7 @@ namespace Engine {
 struct DisplayName {
   std::string Name;
 
-  auto DrawGUI(flecs::entity entity) const -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void;
 };
 
 const static Type DisplayNameType = Type("DisplayName");

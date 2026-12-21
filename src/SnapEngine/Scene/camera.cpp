@@ -1047,7 +1047,7 @@ auto Camera::WriteToBuffer(const CameraMatrices &cameraMatrices, const Transform
 }
 
 // NOLINTBEGIN
-auto Camera::DrawGUI(flecs::entity entity) -> void {
+auto Camera::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void {
   const int MinFOV = 1;
   const int MaxFOV = 175;
   const float MinPlane = 0.01F;

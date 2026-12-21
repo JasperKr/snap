@@ -103,7 +103,7 @@ struct Material : Identifiable {
 
   [[nodiscard]] auto GetSecondarySortKey() const -> uint64_t;
 
-  auto DrawGUI(flecs::entity entity) -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
   auto Update(const Graphics::GraphicsContext &context) -> Error;
 
 private:

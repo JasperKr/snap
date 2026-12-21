@@ -29,7 +29,7 @@ struct Geometry { // NOLINT
 
   bool dirty = true;
 
-  auto DrawGUI(flecs::entity entity) const -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void;
 };
 
 struct LuaGeometry : LuaWrap::LuaECSObject {

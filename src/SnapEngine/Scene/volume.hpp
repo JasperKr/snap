@@ -32,7 +32,7 @@ struct Volume { // NOLINT
   bool hasTlasIndex = false;
 
   auto SetTexture(Ref<Graphics::Texture> &texture) -> Error;
-  auto DrawGUI(flecs::entity entity) -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
 
   ~Volume();
 };

@@ -16,7 +16,7 @@ namespace Engine::Physics {
 struct TaperedCapsuleShape {
   JPH::TaperedCapsuleShape shape;
 
-  auto DrawGUI(flecs::entity entity) const -> void {}
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {}
 };
 
 static const Type taperedCapsuleShapeType = Type("TaperedCapsuleShape");

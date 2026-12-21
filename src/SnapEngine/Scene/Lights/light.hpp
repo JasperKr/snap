@@ -74,7 +74,7 @@ struct Light {
     return Intensity;
   }
 
-  auto DrawGUI(flecs::entity entity) -> void {
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void {
     ImGui::ColorEdit3("Color", Color.Ptr());
 
     ImGui::InputFloat("Intensity", &Intensity, 0.1F, 100.0F, "%.3f"); // NOLINT

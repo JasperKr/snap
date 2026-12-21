@@ -21,7 +21,7 @@ struct BoundingSphere {
   static auto Construct(const std::vector<Math::Vec3> &points) -> BoundingSphere;
   static auto Construct(const uint8_t *points, uint32_t count, uint32_t stride) -> BoundingSphere;
 
-  auto DrawGUI(flecs::entity entity) const -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void;
 };
 
 static const Type boundingSphereType = Type("BoundingSphere");

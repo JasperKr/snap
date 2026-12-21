@@ -28,7 +28,7 @@ struct BoundingBox {
 
   auto Construct(const Transform &transform, const BoundingBox &localBounds) -> void;
 
-  auto DrawGUI(flecs::entity entity) const -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void;
 };
 
 static const Type boundingBoxType = Type("BoundingBox");

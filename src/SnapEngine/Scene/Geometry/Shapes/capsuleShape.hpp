@@ -16,7 +16,7 @@ namespace Engine::Physics {
 struct CapsuleShape {
   JPH::CapsuleShape shape;
 
-  auto DrawGUI(flecs::entity entity) const -> void {}
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {}
 };
 
 static const Type capsuleShapeType = Type("CapsuleShape");

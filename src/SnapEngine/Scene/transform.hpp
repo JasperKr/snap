@@ -53,7 +53,7 @@ public:
 
   constexpr explicit Transform(Math::Quaternion rotation) : Position(Math::Vec3{0.0F, 0.0F, 0.0F}), Rotation(rotation), Scale(Math::Vec3{1.0F, 1.0F, 1.0F}) {}
 
-  auto DrawGUI(flecs::entity entity) -> void;
+  auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
 };
 
 const static Type TransformType = Type("Transform");

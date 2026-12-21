@@ -9,7 +9,7 @@
 
 namespace Engine {
 
-auto BoundingSphere::DrawGUI(flecs::entity entity) const -> void {
+auto BoundingSphere::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {
   ImGui::Text("Center: (%.2f, %.2f, %.2f)", Center.x, Center.y, Center.z);
   ImGui::Text("Radius: %.2f", Radius);
 }

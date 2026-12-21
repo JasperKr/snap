@@ -29,7 +29,7 @@ auto LightProbe::Render(const Transform &transform) -> Error {
   return {};
 }
 
-auto LightProbe::DrawGUI(flecs::entity entity) -> Error {
+auto LightProbe::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> Error {
   auto &context = *Graphics::GetCurrentGraphicsContext();
   auto &manager = RendererInstance.GetPrefilterManager();
 

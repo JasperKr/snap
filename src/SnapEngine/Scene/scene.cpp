@@ -1,6 +1,5 @@
 #include "scene.hpp"
 #include "Editor/editor.hpp"
-#include "Editor/graphicsDebugTools.hpp"
 #include "Graphics/buffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/draw.hpp"
@@ -67,7 +66,6 @@
 #include <imgui.h>
 #include <lua.hpp>
 #include <public/tracy/Tracy.hpp>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>

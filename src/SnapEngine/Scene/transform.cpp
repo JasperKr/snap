@@ -265,7 +265,7 @@ enum class RotationMode : uint8_t {
   Quaternion,
 };
 
-auto Transform::DrawGUI(flecs::entity entity) -> void {
+auto Transform::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void {
   ImGuiDataType dataType = sizeof(float) == sizeof(double) ? ImGuiDataType_Double : ImGuiDataType_Float;
   if (ImGui::DragScalarN("Position", dataType, (void *)Position.Ptr(), 3, 0.1F)) {
     LocalDirty = true;

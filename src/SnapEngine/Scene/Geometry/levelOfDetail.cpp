@@ -9,7 +9,9 @@
 
 namespace Engine {
 
-auto LevelOfDetail::DrawGUI(flecs::entity entity) const -> void { ImGui::Text("Transition Threshold: %.2f", TransitionThreshold); }
+auto LevelOfDetail::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {
+  ImGui::Text("Transition Threshold: %.2f", TransitionThreshold);
+}
 
 auto LuaLevelOfDetail::GetTransitionThreshold(lua_State *state) -> int {
   auto *entity = ::LuaWrap::EntityFromLua(state, 1);

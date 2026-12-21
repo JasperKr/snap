@@ -70,7 +70,7 @@ auto BoundingBox::Construct(const Transform &transform, const BoundingBox &local
   Max = worldCenter + worldExtents;
 }
 
-auto BoundingBox::DrawGUI(flecs::entity entity) const -> void {
+auto BoundingBox::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) const -> void {
   ImGui::Text("Min: (%.2f, %.2f, %.2f)", Min.x, Min.y, Min.z);
   ImGui::Text("Max: (%.2f, %.2f, %.2f)", Max.x, Max.y, Max.z);
 }

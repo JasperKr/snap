@@ -3,6 +3,6 @@
 
 namespace Engine {
 
-auto Node::DrawGUI(flecs::entity entity) -> void {}
+auto Node::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void {}
 
 } // namespace Engine
