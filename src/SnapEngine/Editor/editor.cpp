@@ -10,9 +10,12 @@
 #include "Graphics/shader.hpp"
 #include "Graphics/uniformWriter.hpp"
 #include "Modules/Helpers/utils.hpp"
+#include "Modules/Math/eulerAngle.hpp"
+#include "Modules/Math/math.hpp"
 #include "Modules/Math/quaternion.hpp"
 #include "Modules/Math/ray.hpp"
 #include "Modules/Math/vector.hpp"
+#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/timer.hpp"
@@ -49,6 +52,7 @@
 #include <imgui.h>
 #include <lua.h>
 #include <mutex>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -570,6 +574,54 @@ auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera, const
   return aabb;
 }
 
+auto CheckGizmoIntersection() -> void {
+  auto ray = Editor::EditorCamera.get<CameraMatrices>().GetRay(Editor::MoveInfo.CurrentMousePosition);
+  auto scale = (Editor::MoveInfo.Origin - ray.Origin).Length() * 0.15F;
+
+  float dist = -1.0F;
+  Editor::MoveInfo.AxisHovered = 0;
+
+  if (Editor::MoveInfo.Mode == TransformMode::Translate || Editor::MoveInfo.Mode == TransformMode::Scale) {
+    auto xIntersection = ray.IntersectCapsule(Editor::MoveInfo.Origin, Editor::MoveInfo.Origin + Math::Vec3{scale, 0, 0}, scale * 0.1F);
+    if ((dist < 0.0F || xIntersection < dist) && xIntersection >= 0.0F) {
+      dist = xIntersection;
+      Editor::MoveInfo.AxisHovered = 1;
+    }
+
+    auto yIntersection = ray.IntersectCapsule(Editor::MoveInfo.Origin, Editor::MoveInfo.Origin + Math::Vec3{0, scale, 0}, scale * 0.1F);
+    if ((dist < 0.0F || yIntersection < dist) && yIntersection >= 0.0F) {
+      dist = yIntersection;
+      Editor::MoveInfo.AxisHovered = 2;
+    }
+
+    auto zIntersection = ray.IntersectCapsule(Editor::MoveInfo.Origin, Editor::MoveInfo.Origin + Math::Vec3{0, 0, scale}, scale * 0.1F);
+    if ((dist < 0.0F || zIntersection < dist) && zIntersection >= 0.0F) {
+      dist = zIntersection;
+      Editor::MoveInfo.AxisHovered = 3;
+    }
+  } else if (Editor::MoveInfo.Mode == TransformMode::Rotate) {
+    const float r90 = std::numbers::pi * 0.5F;
+
+    auto xIntersection = ray.IntersectTorus(Editor::MoveInfo.Origin, Math::Conversions::ToQuaternion(Math::EulerAngle{0, r90, 0}), scale, scale * 0.1F);
+    if ((dist < 0.0F || xIntersection < dist) && xIntersection >= 0.0F) {
+      dist = xIntersection;
+      Editor::MoveInfo.AxisHovered = 1;
+    }
+
+    auto yIntersection = ray.IntersectTorus(Editor::MoveInfo.Origin, Math::Conversions::ToQuaternion(Math::EulerAngle{r90, 0, 0}), scale, scale * 0.1F);
+    if ((dist < 0.0F || yIntersection < dist) && yIntersection >= 0.0F) {
+      dist = yIntersection;
+      Editor::MoveInfo.AxisHovered = 2;
+    }
+
+    auto zIntersection = ray.IntersectTorus(Editor::MoveInfo.Origin, Math::Conversions::ToQuaternion(Math::EulerAngle{0, 0, 0}), scale, scale * 0.1F);
+    if ((dist < 0.0F || zIntersection < dist) && zIntersection >= 0.0F) {
+      dist = zIntersection;
+      Editor::MoveInfo.AxisHovered = 3;
+    }
+  }
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
   CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().DrawGUI(*Graphics::GetCurrentGraphicsContext()));
@@ -594,38 +646,8 @@ auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
     LastSelectedEntities = Editor::SelectedEntities;
   }
 
-  // if (!Editor::SelectedEntities.empty() && Editor::SelectedEntities.front().has<LocalBounds>()) {
-  //   auto localBounds = Editor::SelectedEntities.front().get<LocalBounds>();
-  //   auto cameraEntity = scene->world.query<Camera>().first();
-  //   const auto &camera = cameraEntity.get<Camera>();
-  //   const auto &matrices = cameraEntity.get<CameraMatrices>();
-
-  //   auto pos = matrices.ViewMatrix * Math::Vec4(localBounds.SphereBounds.Center, 1.0F);
-
-  //   auto bounds = ScreenSpaceBounds(Math::Vec3(pos), localBounds.SphereBounds.GetRadius(), camera, matrices);
-  //   auto &drawer = Renderer::RendererInstance.LineDrawer;
-
-  //   if (bounds.has_value()) {
-  //     PrintInfo("Bounds: {}", bounds->ToString());
-
-  //     auto topLeft = matrices.InverseProject(Math::Vec3(bounds->x, bounds->y, 0.9F));
-  //     auto bottomLeft = matrices.InverseProject(Math::Vec3(bounds->x, bounds->w, 0.9F));
-  //     auto topRight = matrices.InverseProject(Math::Vec3(bounds->z, bounds->y, 0.9F));
-  //     auto bottomRight = matrices.InverseProject(Math::Vec3(bounds->z, bounds->w, 0.9F));
-
-  //     PrintInfo("TL: {}", topLeft.ToString());
-
-  //     drawer.OverlayLine(topLeft, bottomLeft, Math::PackedColor(1.0F, 0, 0, 1), 5);
-  //     drawer.OverlayLine(topLeft, topRight, Math::PackedColor(1.0F, 0, 0, 1), 5);
-  //     drawer.OverlayLine(bottomRight, bottomLeft, Math::PackedColor(1.0F, 0, 0, 1), 5);
-  //     drawer.OverlayLine(bottomRight, topRight, Math::PackedColor(1.0F, 0, 0, 1), 5);
-  //   }
-
-  //   drawer.OverlayWireframeBox(localBounds.BoxBounds.Min, localBounds.BoxBounds.Max, Math::PackedColor(1.0F, 0, 0, 1), 5);
-  // }
-
   if (pickReadbackResult != std::nullopt) {
-    auto pickResult = pickReadbackResult.value();
+    auto &pickResult = pickReadbackResult.value();
 
     scene->world.each<Geometry>([&](flecs::entity entity, const Geometry &geometry) -> void {
       if (geometry.hasTlasIndex && geometry.tlasIndex == pickResult.InstanceID) {
@@ -650,6 +672,7 @@ auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
     }
   }
 
+  CheckGizmoIntersection();
   Editor::MoveInfo.Update();
 
   if (!Editor::SelectedEntities.empty()) {
@@ -1206,6 +1229,7 @@ inline auto DrawArrow(const Math::Vec3 &origin, const Math::Vec3 &direction, flo
   const auto &tangent = direction.GetTangent();
   Math::Vec3 bitangent = direction.Cross(tangent).Normalize();
 
+  arrowTip += direction * headLength * 0.5;
   Math::Vec3 headBase = arrowTip - direction * headLength;
 
   // NOLINTBEGIN
@@ -1228,25 +1252,101 @@ inline auto DrawArrow(const Math::Vec3 &origin, const Math::Vec3 &direction, flo
   // NOLINTEND
 }
 
+const std::vector<Math::Vec3> vertices{{1, 1, -1}, {1, -1, -1}, {1, 1, 1}, {1, -1, 1}, {-1, 1, -1}, {-1, -1, -1}, {-1, 1, 1}, {-1, -1, 1}};
+const std::vector<std::array<uint32_t, 4>> quads{{0, 1, 2, 3}, {0, 4, 5, 1}, {0, 4, 6, 2}, {1, 5, 7, 3}, {2, 6, 7, 3}, {4, 5, 7, 6}};
+const std::vector<uint32_t> quadIndices{0, 1, 2, 0, 3, 2};
+const std::vector<uint32_t> indices = []() -> std::vector<uint32_t> {
+  std::vector<uint32_t> localIndices;
+
+  for (const std::array<uint32_t, 4> quadData : quads) {
+    for (const uint32_t localIdx : quadIndices) {
+      localIndices.emplace_back(quadData.at(localIdx));
+    }
+  }
+
+  return localIndices;
+}();
+
+inline auto DrawBoxPrimitive(const Math::Vec3 &origin, const Math::Vec3 &halfSize, const Math::PackedColor &color) -> void {
+  auto &primDrawer = Renderer::RendererInstance.GetPrimitiveDrawer();
+  std::vector<Math::Vec3> localVertices = vertices;
+
+  for (auto &vertex : localVertices) {
+    vertex = vertex * halfSize + origin;
+  }
+
+  primDrawer.OverlayPrimitive(localVertices, indices, color);
+}
+
+inline auto DrawScaleWidget(const Math::Vec3 &origin, const Math::Vec3 &direction, float length, float boxSize, Math::PackedColor color, float thickness) {
+  auto &lineDrawer = Renderer::RendererInstance.GetLineDrawer();
+  auto &primDrawer = Renderer::RendererInstance.GetPrimitiveDrawer();
+
+  Math::Vec3 tip = origin + direction * length;
+  lineDrawer.OverlayLine(origin, tip, color, thickness);
+
+  DrawBoxPrimitive(tip, Math::Vec3(boxSize), color);
+}
+
+inline auto DrawRotationWidget(const Math::Vec3 &origin, const Math::Vec3 &upward, const Math::Vec3 &right, float radius, Math::PackedColor color,
+                               float thickness) {
+  constexpr int segments = 64;
+  constexpr float stepsize = (std::numbers::pi * 2.0F) / float(segments);
+
+  auto &lineDrawer = Renderer::RendererInstance.GetLineDrawer();
+
+  Math::Vec3 forward = upward.Cross(right);
+  Math::Vec3 previousPosition = right * radius + origin;
+
+  for (float theta = stepsize; theta <= std::numbers::pi * 2.0F; theta += stepsize) {
+    Math::Vec2 current = Math::Vec2(std::cos(theta), std::sin(theta));
+    Math::Vec3 position = (right * current.x + forward * current.y) * radius + origin;
+
+    lineDrawer.OverlayLine(position, previousPosition, color, thickness);
+    previousPosition = position;
+  }
+}
+
 auto Editor::DrawGizmo() -> void {
   const auto &camera = EditorCamera.get<Camera>();
   const auto &matrices = EditorCamera.get<CameraMatrices>();
 
-  auto scale = (MoveInfo.Origin - matrices.GetPosition()).Length() * 0.1F; // NOLINT
-  const auto thickness = 4.0F;
-  auto originToCamera = (matrices.GetPosition() - MoveInfo.Origin).Normalize();
+  float scale = (MoveInfo.Origin - matrices.GetPosition()).Length() * 0.15F; // NOLINT
+  const float thickness = 6.0F;
+  Math::Vec3 originToCamera = (matrices.GetPosition() - MoveInfo.Origin).Normalize();
 
-  auto arrowLength = scale;
-  auto arrowHeadLength = scale * 0.2F; // NOLINT
-  auto arrowHeadWidth = scale * 0.1F;  // NOLINT
+  float arrowLength = scale;
+  float arrowHeadLength = scale * 0.2F; // NOLINT
+  float arrowHeadWidth = scale * 0.1F;  // NOLINT
 
-  // X axis
-  DrawArrow(MoveInfo.Origin, Math::Vec3{1.0F, 0.0F, 0.0F}, arrowLength, arrowHeadLength, arrowHeadWidth, Math::PackedColor{1.0F, 0.0F, 0.0F, 1.0F}, thickness);
+  Math::PackedColor x_axis{0.95F, 0.05F, 0.05F, 1.0F};
+  Math::PackedColor y_axis{0.05F, 0.95F, 0.05F, 1.0F};
+  Math::PackedColor z_axis{0.05F, 0.05F, 0.95F, 1.0F};
 
-  // Y axis
-  DrawArrow(MoveInfo.Origin, Math::Vec3{0.0F, 1.0F, 0.0F}, arrowLength, arrowHeadLength, arrowHeadWidth, Math::PackedColor{0.0F, 1.0F, 0.0F, 1.0F}, thickness);
+  const float hoveredMultiplier = 1.1F;
 
-  // Z axis
-  DrawArrow(MoveInfo.Origin, Math::Vec3{0.0F, 0.0F, 1.0F}, arrowLength, arrowHeadLength, arrowHeadWidth, Math::PackedColor{0.0F, 0.0F, 1.0F, 1.0F}, thickness);
+  float m_x = MoveInfo.AxisHovered == 1 ? hoveredMultiplier : 1.0F;
+  float m_y = MoveInfo.AxisHovered == 2 ? hoveredMultiplier : 1.0F;
+  float m_z = MoveInfo.AxisHovered == 3 ? hoveredMultiplier : 1.0F;
+
+  switch (MoveInfo.Mode) {
+  case TransformMode::Translate:
+    DrawArrow(MoveInfo.Origin, Math::Vec3{1.0F, 0.0F, 0.0F}, arrowLength * m_x, arrowHeadLength * m_x, arrowHeadWidth * m_x, x_axis, thickness * m_x);
+    DrawArrow(MoveInfo.Origin, Math::Vec3{0.0F, 1.0F, 0.0F}, arrowLength * m_y, arrowHeadLength * m_y, arrowHeadWidth * m_y, y_axis, thickness * m_y);
+    DrawArrow(MoveInfo.Origin, Math::Vec3{0.0F, 0.0F, 1.0F}, arrowLength * m_z, arrowHeadLength * m_z, arrowHeadWidth * m_z, z_axis, thickness * m_z);
+    break;
+  case TransformMode::Rotate:
+    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{1.0F, 0.0F, 0.0F}, Math::Vec3{0.0F, 1.0F, 0.0F}, scale * m_x, x_axis, thickness * m_x);
+    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{0.0F, 1.0F, 0.0F}, Math::Vec3{0.0F, 0.0F, 1.0F}, scale * m_y, y_axis, thickness * m_y);
+    DrawRotationWidget(MoveInfo.Origin, Math::Vec3{0.0F, 0.0F, 1.0F}, Math::Vec3{1.0F, 0.0F, 0.0F}, scale * m_z, z_axis, thickness * m_z);
+    break;
+  case TransformMode::Scale:
+    DrawScaleWidget(MoveInfo.Origin, Math::Vec3{1.0F, 0.0F, 0.0F}, arrowLength * m_x, arrowHeadWidth * m_x, x_axis, thickness * m_x);
+    DrawScaleWidget(MoveInfo.Origin, Math::Vec3{0.0F, 1.0F, 0.0F}, arrowLength * m_y, arrowHeadWidth * m_y, y_axis, thickness * m_y);
+    DrawScaleWidget(MoveInfo.Origin, Math::Vec3{0.0F, 0.0F, 1.0F}, arrowLength * m_z, arrowHeadWidth * m_z, z_axis, thickness * m_z);
+    break;
+  case TransformMode::None:
+    break;
+  }
 }
 } // namespace Engine

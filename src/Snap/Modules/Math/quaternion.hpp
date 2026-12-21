@@ -1,6 +1,5 @@
 #pragma once
 
-#include "mathTypes.hpp"
 #include "vector.hpp"
 namespace Math {
 

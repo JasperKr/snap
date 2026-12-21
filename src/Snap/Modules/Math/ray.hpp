@@ -2,6 +2,7 @@
 
 #include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
+#include <optional>
 namespace Math {
 
 struct Ray {
@@ -23,6 +24,8 @@ struct Ray {
   [[nodiscard]] auto IntersectAABB(const Math::Vec3 &min, const Math::Vec3 &max) const -> std::optional<Math::Vec3>;
   [[nodiscard]] auto IntersectSphere(const Math::Vec3 &center, float radius) const -> std::optional<Math::Vec3>;
   [[nodiscard]] auto IntersectTriangle(const Math::Vec3 &vertex0, const Math::Vec3 &vertex1, const Math::Vec3 &vertex2) const -> std::optional<Math::Vec3>;
+  [[nodiscard]] auto IntersectCapsule(const Math::Vec3 &first, const Math::Vec3 &second, float radius) const -> float;
+  [[nodiscard]] auto IntersectTorus(const Math::Vec3 &position, const Math::Quaternion &rotation, float radius, float thickness) const -> float;
   [[nodiscard]] auto ClosestPoint(const Math::Vec3 &point) const -> Math::Vec3;
   [[nodiscard]] auto DistanceToPoint(const Math::Vec3 &point) const -> float;
   [[nodiscard]] auto DistanceSqrToPoint(const Math::Vec3 &point) const -> float;
