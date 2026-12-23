@@ -118,7 +118,15 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
       bool isSelected = option.second == cullMode;
       if (ImGui::Selectable(option.first.c_str(), isSelected)) {
         cullMode = option.second;
+        dirty = true;
+        if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) {
+          for (const auto &other : entityList) {
+            other.get_mut<Material>().cullMode = option.second;
+            other.get_mut<Material>().dirty = true;
+          }
+        }
       }
+
       if (isSelected) {
         ImGui::SetItemDefaultFocus();
       }
@@ -131,7 +139,15 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
       bool isSelected = option.second == alphaMode;
       if (ImGui::Selectable(option.first.c_str(), isSelected)) {
         alphaMode = option.second;
+        dirty = true;
+        if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) {
+          for (const auto &other : entityList) {
+            other.get_mut<Material>().alphaMode = option.second;
+            other.get_mut<Material>().dirty = true;
+          }
+        }
       }
+
       if (isSelected) {
         ImGui::SetItemDefaultFocus();
       }
@@ -139,12 +155,41 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
     ImGui::EndCombo();
   }
 
-  ImGui::ColorEdit4("Albedo Factor", albedoFactor.Ptr());
-  ImGui::SliderFloat("Roughness Factor", &roughnessFactor, 0.0F, 1.0F);
-  ImGui::SliderFloat("Metallic Factor", &metallicFactor, 0.0F, 1.0F);
-  ImGui::SliderFloat("Reflectance Factor", &reflectanceFactor, 0.0F, 1.0F);
-  ImGui::DragFloat3("Emissive Factor", emissiveFactor.Ptr(), 0.01F); // NOLINT
-  ImGui::SliderFloat("Alpha Cutoff", &alphaCutoff, 0.0F, 1.0F);
+  if (ImGui::ColorEdit4("Albedo Factor", albedoFactor.Ptr())) {
+    if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
+      for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.albedoFactor = albedoFactor; mat.dirty = true; }
+    } // clang-format on
+  }
+
+  if (ImGui::SliderFloat("Roughness Factor", &roughnessFactor, 0.0F, 1.0F)) {
+    if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
+      for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.roughnessFactor = roughnessFactor; mat.dirty = true; }
+    } // clang-format on
+  }
+
+  if (ImGui::SliderFloat("Metallic Factor", &metallicFactor, 0.0F, 1.0F)) {
+    if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
+      for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.metallicFactor = metallicFactor; mat.dirty = true; }
+    } // clang-format on
+  }
+
+  if (ImGui::SliderFloat("Reflectance Factor", &reflectanceFactor, 0.0F, 1.0F)) {
+    if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
+      for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.reflectanceFactor = reflectanceFactor; mat.dirty = true; }
+    } // clang-format on
+  }
+
+  if (ImGui::DragFloat3("Emissive Factor", emissiveFactor.Ptr(), 0.01F)) {
+    if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
+      for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.emissiveFactor = emissiveFactor; mat.dirty = true; }
+    } // clang-format on
+  }
+
+  if (ImGui::SliderFloat("Alpha Cutoff", &alphaCutoff, 0.0F, 1.0F)) {
+    if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
+      for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.alphaCutoff = alphaCutoff; mat.dirty = true; }
+    } // clang-format on
+  }
 
   ImGui::Separator();
 
@@ -156,7 +201,7 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
     if (ImGui::CollapsingHeader("Albedo Texture")) {
       if (albedoTexture.isValid()) { // NOLINTNEXTLINE
         ImGui::Image(reinterpret_cast<ImTextureID>(albedoTexture.get()), PreviewSize);
-        ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(0), 0, MaxUVSets);
+        dirty = dirty || ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(0), 0, MaxUVSets);
       }
     }
     ImGui::EndDisabled();
@@ -165,8 +210,8 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
     if (ImGui::CollapsingHeader("Metallic Roughness Texture")) {
       if (metallicRoughnessTexture.isValid()) { // NOLINTNEXTLINE
         ImGui::Image(reinterpret_cast<ImTextureID>(metallicRoughnessTexture.get()), PreviewSize);
-        ImGui::SliderInt("Vertex uv index - Metallic", &textureUVIndices.at(3), 0, MaxUVSets);
-        ImGui::SliderInt("Vertex uv index - Roughness", &textureUVIndices.at(2), 0, MaxUVSets);
+        dirty = dirty || ImGui::SliderInt("Vertex uv index - Metallic", &textureUVIndices.at(3), 0, MaxUVSets);
+        dirty = dirty || ImGui::SliderInt("Vertex uv index - Roughness", &textureUVIndices.at(2), 0, MaxUVSets);
       }
     }
     ImGui::EndDisabled();
@@ -175,7 +220,7 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
     if (ImGui::CollapsingHeader("Ambient Occlusion Texture")) {
       if (ambientOcclusionTexture.isValid()) { // NOLINTNEXTLINE
         ImGui::Image(reinterpret_cast<ImTextureID>(ambientOcclusionTexture.get()), PreviewSize);
-        ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(4), 0, MaxUVSets);
+        dirty = dirty || ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(4), 0, MaxUVSets);
       }
     }
     ImGui::EndDisabled();
@@ -184,7 +229,7 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
     if (ImGui::CollapsingHeader("Normal Texture")) {
       if (normalTexture.isValid()) { // NOLINTNEXTLINE
         ImGui::Image(reinterpret_cast<ImTextureID>(normalTexture.get()), PreviewSize);
-        ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(1), 0, MaxUVSets);
+        dirty = dirty || ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(1), 0, MaxUVSets);
       }
     }
     ImGui::EndDisabled();
@@ -193,7 +238,7 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
     if (ImGui::CollapsingHeader("Emissive Texture")) {
       if (emissiveTexture.isValid()) { // NOLINTNEXTLINE
         ImGui::Image(reinterpret_cast<ImTextureID>(emissiveTexture.get()), PreviewSize);
-        ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(6), 0, MaxUVSets);
+        dirty = dirty || ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(6), 0, MaxUVSets);
       }
     }
     ImGui::EndDisabled();
@@ -202,7 +247,7 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
     if (ImGui::CollapsingHeader("Reflectance Texture")) {
       if (reflectanceTexture.isValid()) { // NOLINTNEXTLINE
         ImGui::Image(reinterpret_cast<ImTextureID>(reflectanceTexture.get()), PreviewSize);
-        ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(5), 0, MaxUVSets);
+        dirty = dirty || ImGui::SliderInt("Vertex uv index", &textureUVIndices.at(5), 0, MaxUVSets);
       }
     }
     ImGui::EndDisabled();
@@ -214,8 +259,6 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
     ImGui::Image( // NOLINTNEXTLINE
         reinterpret_cast<ImTextureID>(preview.get()), PreviewSize);
   }
-
-  dirty = true;
 }
 
 auto Material::Update(const Graphics::GraphicsContext &context) -> Error {

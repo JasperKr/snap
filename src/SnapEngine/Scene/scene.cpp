@@ -1,5 +1,6 @@
 #include "scene.hpp"
 #include "Editor/editor.hpp"
+#include "Editor/graphicsDebugTools.hpp"
 #include "Graphics/buffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/draw.hpp"
@@ -17,6 +18,7 @@
 #include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/bindings.hpp"
+#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/reflectBindings.hpp"
@@ -67,6 +69,7 @@
 #include <lua.hpp>
 #include <public/tracy/Tracy.hpp>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -276,6 +279,32 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     CHECK_ERR(prefixSum->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(i), StorageBuffer::readwrite}));
     CHECK_ERR(UniformWriter::Send(prefixSum, "MaterialVariant", i));
     CHECK_ERR(DispatchIndirect(context, geometryBuffers.DrawCommands, (i + 6) * 16));
+
+    // struct RenderInfo {
+    //   uint MeshIndex;
+    //   uint GroupIndex;
+    //   uint ClusterCount;
+    //   uint PrefixOffset;
+    // };
+
+    // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
+    //     context, "Prefix sum info", geometryBuffers.RenderInfo.at(i),
+    //     [](const uint8_t *data, uint64_t size) -> std::string {
+    //       const auto *castData = reinterpret_cast<RenderInfo const *>(data);
+    //       std::stringstream stream;
+    //       uint32_t localSum = 0;
+    //       for (int i = 0; i < size / sizeof(RenderInfo); i++) {
+    //         RenderInfo info = castData[i];
+    //         if (info.ClusterCount == 0) {
+    //           break;
+    //         }
+    //         stream << std::format("Mesh: {}, Count: {}, Offset: {}\n", info.MeshIndex, info.ClusterCount, info.PrefixOffset); // NOLINT
+    //         assert(localSum == info.PrefixOffset);
+    //         localSum += info.ClusterCount;
+    //       }
+    //       return stream.str();
+    //     },
+    //     0, 256 * 16));
   }
 
   RenderState::PopDebugMarker();
