@@ -6,6 +6,22 @@ public struct Light {};
 
 public uniform Sampler2DArray<float>.Handle ShadowVisibilityTexture;
 
+public enum LightType : uint {
+  None,
+  DirectionalLight,
+  PointLight,
+  SpotLight,
+  RectangleLight,
+  SphereLight,
+};
+
+#define LT_NONE 0
+#define LT_DIRECTIONAL_LIGHT 1
+#define LT_POINT_LIGHT 2
+#define LT_SPOT_LIGHT 3
+#define LT_RECTANGLE_LIGHT 4
+#define LT_SPHERE_LIGHT 5
+
 public interface ILight {
   float3 GetPosition();
   float4 GetRotation();

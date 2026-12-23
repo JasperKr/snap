@@ -8,6 +8,8 @@ import raytracing;
 import random;
 
 public struct DirectionalLight : ILight {
+  public static const LightType Type = LightType.DirectionalLight;
+
   public float3 Color;
   public float Intensity;
   public int ShadowBufferIndex;

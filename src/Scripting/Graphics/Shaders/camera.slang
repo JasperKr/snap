@@ -50,6 +50,11 @@ public struct _CameraData {
     float3 clip = ndc.xyz / ndc.w;
     return clip * 0.5 + 0.5;
   }
+  public float3 ClipToView(float3 position) {
+    float3 ndc = position * 2.0 - 1.0;
+    float4 view = mul(InverseProjectionMatrix, float4(ndc, 1.0));
+    return view.xyz / view.w;
+  }
 
   public float3 WorldToView(float3 position) {
     float4 view = mul(ViewMatrix, float4(position, 1.0));

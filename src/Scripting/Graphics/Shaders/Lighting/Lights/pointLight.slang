@@ -6,6 +6,8 @@ import physicallyBased;
 import raytracing;
 
 public struct PointLight : ILight {
+  public static const LightType Type = LightType.PointLight;
+
   public float3 Color;
   public float Intensity;
   public int ShadowBufferIndex;

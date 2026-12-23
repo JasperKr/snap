@@ -466,8 +466,6 @@ inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> v
             }
           }
 
-          PrintInfo("#Filtered: {}", filtered.size());
-
           iter->second.func(entity, filtered);
         }
 

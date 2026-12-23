@@ -35,6 +35,8 @@ float3 RayPlaneIntersect(float3 rayOrigin, float3 rayDirection, float3 planePoin
 }
 
 public struct RectangleLight : ILight {
+  public static const LightType Type = LightType.RectangleLight;
+
   public float3 Color;
   public float Intensity;
   public int ShadowBufferIndex;

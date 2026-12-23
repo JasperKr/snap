@@ -4,6 +4,8 @@ import light;
 import pixel;
 
 public struct SphereLight : ILight {
+  public static const LightType Type = LightType.SphereLight;
+
   public float3 Color;
   public float Intensity;
   public int ShadowBufferIndex;

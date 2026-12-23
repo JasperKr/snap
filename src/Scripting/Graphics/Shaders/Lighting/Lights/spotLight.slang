@@ -4,6 +4,8 @@ import light;
 import pixel;
 
 public struct SpotLight : ILight {
+  public static const LightType Type = LightType.SpotLight;
+
   public float3 Color;
   public float Intensity;
   public int ShadowBufferIndex;
