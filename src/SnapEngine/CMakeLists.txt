@@ -29,7 +29,6 @@ add_library(SnapEngine
   Scene/node.cpp
   Scene/camera.cpp
   Scene/displayName.cpp
-  Scene/cameraMatrices.cpp
   Scene/environment.cpp
   Scene/volume.cpp
 

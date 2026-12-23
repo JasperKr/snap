@@ -12,6 +12,7 @@
 #include "Graphics/uniformWriter.hpp"
 #include "Modules/Helpers/utils.hpp"
 #include "Modules/Math/math.hpp"
+#include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/Peripherals/keyboard.hpp"
 #include "Modules/error.hpp"
@@ -20,8 +21,6 @@
 #include "Modules/window.hpp"
 #include "Renderer/rendertargetManager.hpp"
 #include "Renderer/shaderManager.hpp"
-#include "Scene/Lights/directionalLight.hpp"
-#include "Scene/cameraMatrices.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/environment.hpp"
 #include "Scene/frustum.hpp"
@@ -30,6 +29,7 @@
 #include "Scene/userdata.hpp"
 #include "Scene/volume.hpp"
 #include "Wrap/wrap.hpp"
+#include "Wrap/wrap_engine.hpp"
 #include "renderer.hpp"
 #include <algorithm>
 #include <array>
@@ -99,53 +99,57 @@ static constexpr std::array<Math::Vec2, 4> JitterPattern = {
     Math::Vec2{1.5F, 3.5F},
 };
 
+auto Camera::Update(const Math::Matrix4x4 &worldMatrix) -> void {
+  if (settings.DoPostProcessing) {
+    Jitter = JitterPattern.at(Graphics::GetCurrentGraphicsContext()->currentFrame % JitterPattern.size());
+    Jitter /= 4.0F; // NOLINT
+    Jitter -= 0.5F; // NOLINT
+
+    Jitter /= Math::Vec2(Dimensions);
+  } else {
+    Jitter = Math::Vec2(0.0F);
+  }
+
+  if (ProjectionDirty) {
+    Matrices.ProjectionMatrix = Math::Matrix4x4::Perspective(VerticalFOVRad, AspectRatio, NearPlane, FarPlane);
+    Matrices.InverseProjectionMatrix = Matrices.ProjectionMatrix.InverseTranspose();
+
+    ProjectionDirty = false;
+  }
+
+  Matrices.ViewMatrix = worldMatrix.InverseTranspose();
+  Matrices.InverseViewMatrix = worldMatrix;
+  Matrices.RotationMatrix = Matrices.ViewMatrix.AsMatrix3x3();
+  Matrices.InverseRotationMatrix = Matrices.RotationMatrix.Transpose();
+
+  constexpr float kUvToNdcScale = 2.0F;
+
+  // Jitter is stored in UV space; clip-space/NDC offset is twice that range.
+  auto jitteredProjection = Matrices.ProjectionMatrix;
+  jitteredProjection.At(0, 2) += Jitter.x * kUvToNdcScale;
+  jitteredProjection.At(1, 2) += Jitter.y * kUvToNdcScale;
+
+  Matrices.ViewProjectionMatrix = jitteredProjection * Matrices.ViewMatrix;
+  Matrices.InverseViewProjectionMatrix = Matrices.ViewProjectionMatrix.InverseTranspose();
+  Matrices.RotationProjectionMatrix = jitteredProjection * Matrices.RotationMatrix;
+  Matrices.InverseRotationProjectionMatrix = Matrices.RotationProjectionMatrix.InverseTranspose();
+}
+
 void Camera::RegisterCameraSystems(Scene &scene) {
   auto cameraProjection =
-      scene.world.system<Camera, CameraMatrices>().kind(flecs::PostUpdate).each([](flecs::entity entity, Camera &camera, CameraMatrices &matrices) -> void {
-        if (camera.settings.DoPostProcessing) {
-          camera.Jitter = JitterPattern.at(Graphics::GetCurrentGraphicsContext()->currentFrame % JitterPattern.size());
-          camera.Jitter /= 4.0F; // NOLINT
-          camera.Jitter -= 0.5F; // NOLINT
-
-          camera.Jitter /= Math::Vec2(camera.Dimensions);
-          matrices.Jitter = camera.Jitter;
-        } else {
-          camera.Jitter = Math::Vec2(0.0F);
-          matrices.Jitter = camera.Jitter;
-        }
-
-        if (camera.ProjectionDirty) {
-          matrices.ProjectionMatrix = Math::Matrix4x4::Perspective(camera.VerticalFOVRad, camera.AspectRatio, camera.NearPlane, camera.FarPlane);
-          matrices.InverseProjectionMatrix = matrices.ProjectionMatrix.InverseTranspose();
-
-          camera.ProjectionDirty = false;
-        }
+      scene.world.system<Camera, Transform>().kind(flecs::PostUpdate).each([](flecs::entity entity, Camera &camera, Transform &transform) -> void {
+        camera.Update(transform.GetWorldMatrix());
       });
 
-  auto cameraTransform = scene.world.system<CameraMatrices, Transform>()
-                             .kind(flecs::PostUpdate)
-                             .each([](flecs::entity entity, CameraMatrices &matrices, Transform &transform) -> void {
-                               const auto &worldMatrix = transform.GetWorldMatrix();
+  auto cameraFrustum = scene.world.system<Camera, Frustum>().kind(flecs::PostUpdate).each([](flecs::entity entity, Camera &camera, Frustum &frustum) -> void {
+    frustum = Frustum::FromMatrices(camera.Matrices.ViewProjectionMatrix, camera.Matrices.InverseViewProjectionMatrix);
+  });
 
-                               matrices.ViewMatrix = worldMatrix.InverseTranspose();
-                               matrices.InverseViewMatrix = worldMatrix;
-                               matrices.RotationMatrix = matrices.ViewMatrix.AsMatrix3x3();
-                               matrices.InverseRotationMatrix = matrices.RotationMatrix.Transpose();
-                               matrices.Update();
-                             });
-
-  auto cameraFrustum =
-      scene.world.system<CameraMatrices, Frustum>().kind(flecs::PostUpdate).each([](flecs::entity entity, CameraMatrices &matrices, Frustum &frustum) -> void {
-        frustum = Frustum::FromMatrices(matrices.ViewProjectionMatrix, matrices.InverseViewProjectionMatrix);
-      });
-
-  cameraFrustum.depends_on(cameraTransform);
-  cameraTransform.depends_on(cameraProjection);
+  cameraFrustum.depends_on(cameraProjection);
 }
 
 auto Camera::Create(const Graphics::GraphicsContext &context, float verticalFOVDeg, Math::Uvec2 Dimensions, float near, float far) -> Result<Camera> {
   Camera camera;
-  camera.verticalFOVDeg = verticalFOVDeg;
   camera.VerticalFOVRad = Math::DegToRad(verticalFOVDeg);
   camera.Dimensions = Dimensions;
   camera.AspectRatio = static_cast<float>(Dimensions.x) / static_cast<float>(Dimensions.y);
@@ -176,32 +180,22 @@ auto Camera::ApplyPostProcessing(const Graphics::GraphicsContext &context) -> Er
                                                                  .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
                                                              }}));
 
-  static auto incomingLightKey = Graphics::ResourceKey{"IncomingLight"};
-
   [[likely]]
   if (OwnedTextures.BloomFinal.isValid()) {
-    CHECK_ERR(shader->Send(context, incomingLightKey, settings.DebugVariance ? OwnedTextures.VariableRateModeDebug : OwnedTextures.BloomFinal));
+    CHECK_ERR(shader->Send(context, "IncomingLight", settings.DebugVariance ? OwnedTextures.VariableRateModeDebug : OwnedTextures.BloomFinal));
   } else {
     // Bloom might be skipped in the case of a really tiny viewport
-    CHECK_ERR(shader->Send(context, incomingLightKey, OwnedTextures.TAA));
+    CHECK_ERR(shader->Send(context, "IncomingLight", OwnedTextures.TAA));
   }
 
-  auto temperatureKey = Graphics::ResourceKey{"Temperature"};
-  auto tintKey = Graphics::ResourceKey{"Tint"};
-  auto applyAGXKey = Graphics::ResourceKey{"ApplyAGX"};
-  auto contrastKey = Graphics::ResourceKey{"Contrast"};
-  auto saturationKey = Graphics::ResourceKey{"Saturation"};
-  auto vignetteKey = Graphics::ResourceKey{"Vignette"};
-  auto exposureKey = Graphics::ResourceKey{"Exposure"};
-
-  auto postProcessingConfig = GetPostProcessingConfig();
-  CHECK_ERR(Graphics::UniformWriter::Send(shader, temperatureKey, postProcessingConfig.Temperature));
-  CHECK_ERR(Graphics::UniformWriter::Send(shader, tintKey, postProcessingConfig.Tint));
-  CHECK_ERR(Graphics::UniformWriter::Send(shader, applyAGXKey, postProcessingConfig.ApplyAGX));
-  CHECK_ERR(Graphics::UniformWriter::Send(shader, contrastKey, postProcessingConfig.Contrast));
-  CHECK_ERR(Graphics::UniformWriter::Send(shader, saturationKey, postProcessingConfig.Saturation));
-  CHECK_ERR(Graphics::UniformWriter::Send(shader, vignetteKey, postProcessingConfig.Vignette));
-  CHECK_ERR(Graphics::UniformWriter::Send(shader, exposureKey, postProcessingConfig.Exposure));
+  auto &postProcessingConfig = GetPostProcessingConfig();
+  CHECK_ERR(Graphics::UniformWriter::Send(shader, "Temperature", postProcessingConfig.Temperature));
+  CHECK_ERR(Graphics::UniformWriter::Send(shader, "Tint", postProcessingConfig.Tint));
+  CHECK_ERR(Graphics::UniformWriter::Send(shader, "ApplyAGX", postProcessingConfig.ApplyAGX));
+  CHECK_ERR(Graphics::UniformWriter::Send(shader, "Contrast", postProcessingConfig.Contrast));
+  CHECK_ERR(Graphics::UniformWriter::Send(shader, "Saturation", postProcessingConfig.Saturation));
+  CHECK_ERR(Graphics::UniformWriter::Send(shader, "Vignette", postProcessingConfig.Vignette));
+  CHECK_ERR(Graphics::UniformWriter::Send(shader, "Exposure", postProcessingConfig.Exposure));
 
   CHECK_ERR(Renderer::DrawFullScreen(context));
 
@@ -256,7 +250,7 @@ auto Camera::FillSkybox(const Graphics::GraphicsContext &context, const Environm
   return {};
 }
 
-auto Camera::UpdateClosestLightProbes(int max, std::vector<uint8_t> &data, const DrawData &drawData, Scene &scene) -> void {
+auto Camera::UpdateClosestLightProbes(int max, std::vector<uint8_t> &data, Scene &scene) -> void {
 
   if (max <= 0) {
     return;
@@ -272,7 +266,7 @@ auto Camera::UpdateClosestLightProbes(int max, std::vector<uint8_t> &data, const
   std::vector<std::pair<float, ProbeData>> probes;
 
   scene.world.each([&](flecs::entity entity, const Transform &transform, const Renderer::LightProbe &lightProbe) -> void {
-    auto distanceSqr = (transform.GetPosition() - drawData.Transform.GetWorldMatrix().GetTranslation()).LengthSqr();
+    auto distanceSqr = (transform.GetPosition() - GetPosition()).LengthSqr();
     probes.emplace_back(distanceSqr, ProbeData{.probe = lightProbe, .transform = transform});
   });
 
@@ -286,7 +280,7 @@ auto Camera::UpdateClosestLightProbes(int max, std::vector<uint8_t> &data, const
   VisibleProbeCount = std::min(max, static_cast<int>(probes.size()));
 }
 
-auto Camera::ApplyLightProbes(const Graphics::GraphicsContext &context, const DrawData &drawData, Scene &scene) -> Error {
+auto Camera::ApplyLightProbes(const Graphics::GraphicsContext &context, Scene &scene) -> Error {
 
   Graphics::RenderState::PushDebugMarker("Apply Light Probes");
 
@@ -294,7 +288,7 @@ auto Camera::ApplyLightProbes(const Graphics::GraphicsContext &context, const Dr
 
   auto probeData = std::vector<uint8_t>(MaxLightProbes * Renderer::LightProbeBufferFormat.GetStride());
 
-  UpdateClosestLightProbes(MaxLightProbes, probeData, drawData, scene);
+  UpdateClosestLightProbes(MaxLightProbes, probeData, scene);
 
   CHECK_ERR(Renderer::RendererInstance.GetLightProbeBuffer()->GetBuffer()->SetData(context, probeData));
 
@@ -532,7 +526,7 @@ auto Camera::ApplyVolumetricLighting(const Graphics::GraphicsContext &context) -
   return {};
 }
 
-auto Camera::ApplyLighting(const Graphics::GraphicsContext &context, const DrawData &drawData, Scene &scene) -> Error {
+auto Camera::ApplyLighting(const Graphics::GraphicsContext &context, Scene &scene) -> Error {
   auto [width, height] = GetDimensions();
 
   auto &textures = GetOwnedTextures();
@@ -592,7 +586,7 @@ auto Camera::ApplyLighting(const Graphics::GraphicsContext &context, const DrawD
 
   OwnedTextures.IncomingLight = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.IncomingLight))->GetTexture();
 
-  CHECK_ERR(ApplyLightProbes(context, drawData, scene));
+  CHECK_ERR(ApplyLightProbes(context, scene));
 
   Graphics::RenderState::SetShader({});
   Graphics::RenderState::SetDepthMode(false, false, VK_COMPARE_OP_ALWAYS);
@@ -691,7 +685,7 @@ auto Camera::CalculateVariance(const GraphicsContext &context) -> Error {
 }
 
 // NOLINTNEXTLINE
-auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &drawData, Scene &scene) -> Error {
+auto Camera::Render(const Graphics::GraphicsContext &context, Scene &scene, const std::vector<uint32_t> *drawList) -> Error {
   ZoneScoped;
 
   CHECK_RES(Renderer::GlobalRenderTargetManager.ReleaseRendertargets({
@@ -711,18 +705,22 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
 
   OwnedTextures.PreviousDepth = OwnedTextures.Depth;
 
-  if (!OwnedTextures.PreviousDepth.isValid()) {
-    OwnedTextures.PreviousDepth = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.Depth))->GetTexture();
-  }
-
-  auto frustum = drawData.Matrices.GetFrustum();
+  const auto &frustum = GetFrustum();
 
   CHECK_ERR(scene.RunPreRenderCommands(context));
-  CHECK_ERR(scene.PrepareDrawLists(context, frustum, *this));
+  CHECK_ERR(scene.PrepareDrawLists(context, frustum, *this, drawList));
 
   Graphics::RenderState::PushDebugMarker("Draw Models");
 
   CHECK_ERR(scene.DrawOpaqueModels(context, *this));
+
+  if (settings.DepthOnly) {
+    return {};
+  }
+
+  if (!OwnedTextures.PreviousDepth.isValid()) {
+    OwnedTextures.PreviousDepth = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, Rendertargets.Depth))->GetTexture();
+  }
 
   Graphics::RenderState::PopDebugMarker();
   Graphics::RenderState::PushDebugMarker("Apply lighting");
@@ -730,7 +728,7 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
   // CHECK_ERR(CalculateVariance(context));
   CHECK_ERR(ApplyAmbientOcclusion(context));
   CHECK_ERR(CalculateShadows(context));
-  CHECK_ERR(ApplyLighting(context, drawData, scene));
+  CHECK_ERR(ApplyLighting(context, scene));
 
   const auto &entity = scene.currentEnvironment;
   if (entity.is_valid()) {
@@ -745,7 +743,9 @@ auto Camera::Render(const Graphics::GraphicsContext &context, const DrawData &dr
     }
   }
 
-  CHECK_ERR(scene.DrawTransparentModels(context, *this));
+  if (!settings.ForceOpaque) {
+    CHECK_ERR(scene.DrawTransparentModels(context, *this));
+  }
 
   if (scene.world.count<Volume>() > 0) {
     CHECK_ERR(ApplyVolumetricLighting(context)); // TODO: Skip if not volumes present / visible?
@@ -1008,36 +1008,79 @@ auto Camera::ConfigureRendertargets() -> void {
   };
 }
 
-auto Camera::WriteToBuffer(const CameraMatrices &cameraMatrices, const Transform &transform) const -> Error {
+[[nodiscard]] auto Camera::Project(Math::Vec3 position) const -> Math::Vec3 {
+  Math::Vec4 clip = Matrices.ViewProjectionMatrix.Transpose() * Math::Vec4(position, 1.0F);
+  clip /= clip.w;
+  clip *= 0.5F;
+  clip += 0.5F;
+  return Math::Vec3(clip);
+}
+
+[[nodiscard]] auto Camera::InverseProject(Math::Vec3 uvs) const -> Math::Vec3 {
+  uvs *= 2.0F;
+  uvs -= 1.0F;
+  Math::Vec4 world = Matrices.InverseViewProjectionMatrix.Transpose() * Math::Vec4(uvs, 1.0F);
+  world /= world.w;
+  return Math::Vec3(world);
+}
+
+[[nodiscard]] auto Camera::InverseProject_Rotation(Math::Vec3 uvs) const -> Math::Vec3 {
+  uvs *= 2.0F;
+  uvs -= 1.0F;
+  Math::Vec4 world = Matrices.InverseRotationProjectionMatrix.Transpose() * Math::Vec4(uvs, 1.0F);
+  world /= world.w;
+  return Math::Vec3(world);
+}
+
+[[nodiscard]] auto Camera::GetRay(Math::Vec2 uvs) const -> Math::Ray { return Math::Ray(GetPosition(), InverseProject_Rotation(Math::Vec3{uvs, 1.0F})); }
+
+[[nodiscard]] auto Camera::GetForward() const -> Math::Vec3 {
+  return Math::Vec3{-Matrices.ViewMatrix.At(2, 0), -Matrices.ViewMatrix.At(2, 1), -Matrices.ViewMatrix.At(2, 2)};
+}
+
+[[nodiscard]] auto Camera::GetUp() const -> Math::Vec3 {
+  return Math::Vec3{Matrices.ViewMatrix.At(1, 0), Matrices.ViewMatrix.At(1, 1), Matrices.ViewMatrix.At(1, 2)};
+}
+
+[[nodiscard]] auto Camera::GetRight() const -> Math::Vec3 {
+  return Math::Vec3{Matrices.ViewMatrix.At(0, 0), Matrices.ViewMatrix.At(0, 1), Matrices.ViewMatrix.At(0, 2)};
+}
+
+[[nodiscard]] auto Camera::GetPosition() const -> Math::Vec3 {
+  return Math::Vec3{Matrices.InverseViewMatrix.At(3, 0), Matrices.InverseViewMatrix.At(3, 1), Matrices.InverseViewMatrix.At(3, 2)};
+}
+
+auto Camera::WriteToBuffer() const -> Error {
   auto context = *Graphics::GetCurrentGraphicsContext();
 
   assert(sizeof(CameraBufferStruct) == CameraBuffer->GetStride());
 
   CHECK_ERR(CameraBuffer->GetBuffer()->CopyTo(context, *CameraBuffer->GetBuffer(), 0, sizeof(CameraBufferStruct), sizeof(CameraBufferStruct)));
 
-  uint32_t settings{};
-  settings |= 0UL; // Projection type
-  settings |= static_cast<uint32_t>(HistoryInvalidated) << 1UL;
-  settings |= (static_cast<uint32_t>(DirectionalLightShadowmapCascadeCount) & 0xFFU) << 2UL;
-  settings |= static_cast<uint32_t>(this->settings.SpecularEnabled) << 10UL;
+  uint32_t settingsBitmask{};
+  settingsBitmask |= 0U; // Projection type
+  settingsBitmask |= static_cast<uint32_t>(HistoryInvalidated) << 1U;
+  settingsBitmask |= static_cast<uint32_t>(settings.SpecularEnabled) << 2U;
+  settingsBitmask |= static_cast<uint32_t>(settings.DepthOnly) << 3U;
+  settingsBitmask |= static_cast<uint32_t>(settings.ForceOpaque) << 4U;
 
   auto data = CameraBufferStruct{
-      .ViewMatrix = cameraMatrices.ViewMatrix,
-      .InverseViewMatrix = cameraMatrices.InverseViewMatrix,
-      .ProjectionMatrix = cameraMatrices.ProjectionMatrix,
-      .InverseProjectionMatrix = cameraMatrices.InverseProjectionMatrix,
-      .ViewProjectionMatrix = cameraMatrices.ViewProjectionMatrix,
-      .InverseViewProjectionMatrix = cameraMatrices.InverseViewProjectionMatrix,
-      .RotationProjectionMatrix = cameraMatrices.RotationProjectionMatrix,
-      .InverseRotationProjectionMatrix = cameraMatrices.InverseRotationProjectionMatrix,
-      .Position = transform.GetPosition(),
+      .ViewMatrix = Matrices.ViewMatrix,
+      .InverseViewMatrix = Matrices.InverseViewMatrix,
+      .ProjectionMatrix = Matrices.ProjectionMatrix,
+      .InverseProjectionMatrix = Matrices.InverseProjectionMatrix,
+      .ViewProjectionMatrix = Matrices.ViewProjectionMatrix,
+      .InverseViewProjectionMatrix = Matrices.InverseViewProjectionMatrix,
+      .RotationProjectionMatrix = Matrices.RotationProjectionMatrix,
+      .InverseRotationProjectionMatrix = Matrices.InverseRotationProjectionMatrix,
+      .Position = GetPosition(),
       .Near = NearPlane,
       .Far = FarPlane,
       .NearMulFar = NearPlane * FarPlane,
       .FarMinusNear = FarPlane - NearPlane,
-      .Settings = settings,
+      .Settings = settingsBitmask,
       .Jitter = Jitter,
-      .Frustum = cameraMatrices.GetFrustum().GetPlanes(),
+      .Frustum = GetFrustum().GetPlanes(),
   };
 
   const auto *uint8Ptr = reinterpret_cast<const uint8_t *>(&data); // NOLINT
@@ -1045,6 +1088,8 @@ auto Camera::WriteToBuffer(const CameraMatrices &cameraMatrices, const Transform
 
   return CameraBuffer->GetBuffer()->SetData(context, span);
 }
+
+auto Camera::GetFrustum() const -> Frustum { return Frustum::FromMatrices(Matrices.ViewProjectionMatrix, Matrices.InverseViewProjectionMatrix); }
 
 // NOLINTBEGIN
 auto Camera::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void {
@@ -1054,10 +1099,21 @@ auto Camera::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &ent
   const float MaxPlane = 10000.0F;
 
   ImGui::SeparatorText("Camera Settings");
-  ImGui::DragFloat("Vertical FOV", &verticalFOVDeg, 1.0F, MinFOV, MaxFOV);
-  ImGui::DragFloat("Near Plane", &NearPlane, 1.0F, MinPlane, MaxPlane);
-  ImGui::DragFloat("Far Plane", &FarPlane, 1.0F, MinPlane, MaxPlane);
+  float fovDeg = Math::RadToDeg(VerticalFOVRad);
+  bool edited = false;
+  if (ImGui::DragFloat("Vertical FOV", &fovDeg, 1.0F, MinFOV, MaxFOV)) {
+    VerticalFOVRad = Math::DegToRad(fovDeg);
+    edited = true;
+  }
+
+  edited = edited || ImGui::DragFloat("Near Plane", &NearPlane, 1.0F, MinPlane, MaxPlane);
+  edited = edited || ImGui::DragFloat("Far Plane", &FarPlane, 1.0F, MinPlane, MaxPlane);
+
   FarPlane = std::max(FarPlane, NearPlane + 1.0F);
+
+  if (edited) {
+    ProjectionDirty = true;
+  }
 
   ImGui::SeparatorText("Post Processing Settings");
   auto &config = GetPostProcessingConfig();
@@ -1108,7 +1164,6 @@ auto LuaCamera::Create(lua_State *state) -> int {
 
   auto entity = scene->world.entity();
   entity.set<Camera>(camera);
-  entity.add<CameraMatrices>();
   entity.add<Frustum>();
   entity.add<Transform>();
   entity.add<Userdata>();
@@ -1203,12 +1258,7 @@ auto LuaCamera::Render(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 2));
   auto context = *Graphics::GetCurrentGraphicsContext();
 
-  DrawData drawData{
-      .Transform = *obj->entity.try_get<Transform>(),
-      .Matrices = *obj->entity.try_get<CameraMatrices>(),
-  };
-
-  LUA_CK_ERR(camera->Render(context, drawData, *scene));
+  LUA_CK_ERR(camera->Render(context, *scene, {}));
 
   return 0;
 }
@@ -1281,8 +1331,7 @@ auto LuaCamera::GetWidth(lua_State *state) -> int {
 }
 
 auto LuaCamera::GetHeight(lua_State *state) -> int {
-  auto obj = LUA_CK_NULL(::LuaWrap::ObjectFromLua<LuaCamera>(state, 1));
-  const auto *camera = LUA_CK_NULL(obj->entity.try_get<Camera>());
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
 
   const auto &size = camera->GetDimensions();
 
@@ -1291,8 +1340,7 @@ auto LuaCamera::GetHeight(lua_State *state) -> int {
 }
 
 auto LuaCamera::SetWidth(lua_State *state) -> int {
-  auto obj = LUA_CK_NULL(::LuaWrap::ObjectFromLua<LuaCamera>(state, 1));
-  auto *camera = LUA_CK_NULL(obj->entity.try_get_mut<Camera>());
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
 
   const auto width = luaL_checkinteger(state, 2);
   const auto &size = camera->GetDimensions();
@@ -1303,8 +1351,7 @@ auto LuaCamera::SetWidth(lua_State *state) -> int {
 }
 
 auto LuaCamera::SetHeight(lua_State *state) -> int {
-  auto obj = LUA_CK_NULL(::LuaWrap::ObjectFromLua<LuaCamera>(state, 1));
-  auto *camera = LUA_CK_NULL(obj->entity.try_get_mut<Camera>());
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
 
   const auto height = luaL_checkinteger(state, 2);
   const auto &size = camera->GetDimensions();
@@ -1340,8 +1387,7 @@ const std::unordered_map<std::string_view, bool Camera::PersistentTextureSetting
 };
 
 auto LuaCamera::GetPersistentTextureSettings(lua_State *state) -> int {
-  auto obj = LUA_CK_NULL(::LuaWrap::ObjectFromLua<LuaCamera>(state, 1));
-  const auto *camera = LUA_CK_NULL(obj->entity.try_get<Camera>());
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
 
   const auto &settings = camera->GetPersistentTextureSettings();
 
@@ -1357,8 +1403,7 @@ auto LuaCamera::GetPersistentTextureSettings(lua_State *state) -> int {
 }
 
 auto LuaCamera::SetPersistentTextureSettings(lua_State *state) -> int {
-  auto obj = LUA_CK_NULL(::LuaWrap::ObjectFromLua<LuaCamera>(state, 1));
-  auto *camera = LUA_CK_NULL(obj->entity.try_get_mut<Camera>());
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
 
   Camera::PersistentTextureSettings newSettings;
 
@@ -1376,6 +1421,56 @@ auto LuaCamera::SetPersistentTextureSettings(lua_State *state) -> int {
   camera->SetPersistentTextureSettings(newSettings);
 
   return 0;
+}
+
+auto LuaCamera::GetRotationMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.RotationMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetInverseRotationMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.InverseRotationMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetViewMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.ViewMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetInverseViewMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.InverseViewMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetProjectionMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.ProjectionMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetInverseProjectionMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.InverseProjectionMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetViewProjectionMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.ViewProjectionMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetInverseViewProjectionMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.InverseViewProjectionMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetRotationProjectionMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.RotationProjectionMatrix.ToLua(state);
+}
+
+auto LuaCamera::GetInverseRotationProjectionMatrix(lua_State *state) -> int {
+  auto *camera = LUA_CK_RES(::LuaWrap::ComponentFromLua<Camera>(state, 1));
+  return camera->Matrices.InverseRotationProjectionMatrix.ToLua(state);
 }
 
 auto GetLuaCameraClass() -> ::LuaWrap::LuaClass {
@@ -1402,10 +1497,19 @@ auto GetLuaCameraClass() -> ::LuaWrap::LuaClass {
                                                       {"setHeight", LuaCamera::SetHeight},
                                                       {"getPersistentTextureSettings", LuaCamera::GetPersistentTextureSettings},
                                                       {"setPersistentTextureSettings", LuaCamera::SetPersistentTextureSettings},
+                                                      {"getRotationMatrix", LuaCamera::GetRotationMatrix},
+                                                      {"getInverseRotationMatrix", LuaCamera::GetInverseRotationMatrix},
+                                                      {"getViewMatrix", LuaCamera::GetViewMatrix},
+                                                      {"getInverseViewMatrix", LuaCamera::GetInverseViewMatrix},
+                                                      {"getProjectionMatrix", LuaCamera::GetProjectionMatrix},
+                                                      {"getInverseProjectionMatrix", LuaCamera::GetInverseProjectionMatrix},
+                                                      {"getViewProjectionMatrix", LuaCamera::GetViewProjectionMatrix},
+                                                      {"getInverseViewProjectionMatrix", LuaCamera::GetInverseViewProjectionMatrix},
+                                                      {"getRotationProjectionMatrix", LuaCamera::GetRotationProjectionMatrix},
+                                                      {"getInverseRotationProjectionMatrix", LuaCamera::GetInverseRotationProjectionMatrix},
                                                   },
                                               .Components = {
                                                   TransformComponent,
-                                                  CameraMatricesComponent,
                                                   FrustumComponent,
                                                   DisplayNameComponent,
                                                   UserdataComponent,
@@ -1415,7 +1519,6 @@ auto GetLuaCameraClass() -> ::LuaWrap::LuaClass {
 }
 
 void Camera::SetVerticalFOV(float fovDeg) {
-  verticalFOVDeg = fovDeg;
   VerticalFOVRad = Math::DegToRad(fovDeg);
   ProjectionDirty = true;
 }
@@ -1444,6 +1547,9 @@ auto Camera::SetDimensions(Math::Uvec2 newDimensions) -> void {
 }
 auto Camera::SetPostProcessingConfig(const PostProcessingConfig &config) -> void { postProcessingConfig = config; }
 void Camera::SetPersistentTextureSettings(const PersistentTextureSettings &newSettings) { persistentTextureSettings = newSettings; }
+auto Camera::InvalidateHistory() -> void { HistoryInvalidated = true; }
+void Camera::SetSettings(const Settings &newSettings) { settings = newSettings; }
+
 [[nodiscard]] auto Camera::GetPostProcessingConfig() const -> PostProcessingConfig { return postProcessingConfig; }
 [[nodiscard]] auto Camera::GetPostProcessingConfig() -> PostProcessingConfig & { return postProcessingConfig; }
 [[nodiscard]] auto Camera::GetOwnedTextures() const -> const AllocatedTextures & { return OwnedTextures; }
@@ -1451,6 +1557,10 @@ void Camera::SetPersistentTextureSettings(const PersistentTextureSettings &newSe
 [[nodiscard]] auto Camera::GetRendertargets() const -> const CameraRendertargets & { return Rendertargets; }
 [[nodiscard]] auto Camera::GetSettings() const -> Settings { return settings; }
 [[nodiscard]] auto Camera::GetPersistentTextureSettings() const -> PersistentTextureSettings { return persistentTextureSettings; }
-[[nodiscard]] auto Camera::GetDimensions() -> Math::Uvec2 { return Dimensions; }
-auto Camera::InvalidateHistory() -> void { HistoryInvalidated = true; }
+[[nodiscard]] auto Camera::GetDimensions() const -> Math::Uvec2 { return Dimensions; }
+[[nodiscard]] auto Camera::GetAspectRatio() const -> float { return AspectRatio; }
+[[nodiscard]] auto Camera::GetVerticalFOV() const -> float { return Math::RadToDeg(VerticalFOVRad); }
+[[nodiscard]] auto Camera::GetNearPlane() const -> float { return NearPlane; }
+[[nodiscard]] auto Camera::GetFarPlane() const -> float { return FarPlane; }
+[[nodiscard]] auto Camera::GetBuffer() const -> Ref<Graphics::StructuredBuffer> { return CameraBuffer; }
 } // namespace Engine

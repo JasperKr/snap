@@ -6,7 +6,10 @@
 #include "Graphics/buffer.hpp"
 #include "Graphics/draw.hpp"
 #include "Graphics/graphics.hpp"
+#include "Graphics/graphicsContext.hpp"
+#include "Graphics/graphicsState.hpp"
 #include "Graphics/renderState.hpp"
+#include "Graphics/renderTarget.hpp"
 #include "Graphics/shader.hpp"
 #include "Graphics/uniformWriter.hpp"
 #include "Modules/Helpers/utils.hpp"
@@ -36,7 +39,6 @@
 #include "Scene/Geometry/geometry.hpp"
 #include "Scene/Geometry/rigidbody.hpp"
 #include "Scene/camera.hpp"
-#include "Scene/cameraMatrices.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
@@ -59,14 +61,17 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include <vulkan/vulkan_core.h>
 
 namespace Engine {
 
-std::queue<PickEntityReadback> Engine::Editor::PickedEntities{};
-MoveData Engine::Editor::MoveInfo{};
+std::queue<PickEntityReadback> Editor::PickedEntities{};
+MoveData Editor::MoveInfo{};
 
-std::vector<flecs::entity> Engine::Editor::SelectedEntities{};
-flecs::entity Engine::Editor::EditorCamera{};
+std::vector<flecs::entity> Editor::SelectedEntities{};
+flecs::entity Editor::EditorCamera{};
+Camera Editor::OutlineCamera{};
+EditorStyle Editor::Style{};
 
 auto EntityName(const flecs::entity &entity) -> std::string_view {
   const char *entityName = entity.name();
@@ -569,7 +574,7 @@ inline auto DrawTree(flecs::entity parent) -> void {
   parent.children([&](flecs::entity child) -> void { DrawTree(child); });
 }
 
-auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera, const CameraMatrices &matrices) -> std::optional<Math::Vec4> {
+auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera) -> std::optional<Math::Vec4> {
   if (pos.z < camera.GetNearPlane() - radius) {
     return std::nullopt;
   }
@@ -589,8 +594,8 @@ auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera, const
   float miny = (_vy * pos.y - cmr.z) / (_vy * pos.z + cmr.y);
   float maxy = (_vy * pos.y + cmr.z) / (_vy * pos.z - cmr.y);
 
-  float p00 = matrices.ProjectionMatrix.At(0, 0);
-  float p11 = matrices.ProjectionMatrix.At(1, 1);
+  float p00 = camera.Matrices.ProjectionMatrix.At(0, 0);
+  float p11 = camera.Matrices.ProjectionMatrix.At(1, 1);
 
   auto aabb = Math::Vec4(minx * p00, miny * p11, maxx * p00, maxy * p11);
 
@@ -605,7 +610,7 @@ auto ScreenSpaceBounds(Math::Vec3 pos, float radius, const Camera &camera, const
 }
 
 auto CheckGizmoIntersection() -> void {
-  auto ray = Editor::EditorCamera.get<CameraMatrices>().GetRay(Editor::MoveInfo.CurrentMousePosition);
+  auto ray = Editor::EditorCamera.get<Camera>().GetRay(Editor::MoveInfo.CurrentMousePosition);
   auto scale = (Editor::MoveInfo.Origin - ray.Origin).Length() * 0.15F;
 
   float dist = -1.0F;
@@ -652,8 +657,70 @@ auto CheckGizmoIntersection() -> void {
   }
 }
 
+auto Editor::Initialize(const Graphics::GraphicsContext &context) -> Error {
+  OutlineCamera = CHECK_RES(Camera::Create(context, 90.0F, {128, 128}, 0.1, 1000.0));
+  OutlineCamera.SetSettings({
+      .DoPostProcessing = false,
+      .DrawPrimitives = false,
+      .DepthOnly = true,
+      .ForceOpaque = true,
+  });
+
+  return {};
+}
+
+auto Editor::RenderSelectedObjectsOutline(const Graphics::GraphicsContext &context, Scene &scene) -> Error {
+  auto &camera = EditorCamera.get_mut<Camera>();
+  auto &manager = Renderer::RendererInstance.ShaderManager;
+
+  Editor::OutlineCamera.VerticalFOVRad = camera.VerticalFOVRad;
+  Editor::OutlineCamera.AspectRatio = camera.AspectRatio;
+  Editor::OutlineCamera.NearPlane = camera.NearPlane;
+  Editor::OutlineCamera.FarPlane = camera.FarPlane;
+
+  Editor::OutlineCamera.SetDimensions(camera.GetDimensions());
+  Editor::OutlineCamera.Matrices = camera.Matrices;
+  CHECK_ERR(Editor::OutlineCamera.WriteToBuffer());
+
+  static std::vector<uint32_t> drawList;
+  drawList.clear();
+
+  for (const auto &entity : Editor::SelectedEntities) {
+    const auto *geometry = entity.try_get<Geometry>();
+
+    if (geometry != nullptr) {
+      drawList.emplace_back(geometry->meshIndex);
+    }
+  }
+
+  // Camera defaults to rendering everything with an empty draw list.
+  if (drawList.empty()) {
+    return {};
+  }
+
+  CHECK_ERR(Editor::OutlineCamera.Render(context, scene, &drawList));
+  auto outline = CHECK_RES(manager.GetShader(Renderer::ShaderKey::Outline));
+
+  Graphics::RenderState::SetShader(outline);
+  CHECK_ERR(outline->Send(context, "DepthTexture", Editor::OutlineCamera.GetOwnedTextures().Depth));
+  CHECK_ERR(Graphics::UniformWriter::Send(outline, "OutlineColor", Style.OutlineColor));
+
+  Graphics::RenderState::SetDepthMode(false, false, VK_COMPARE_OP_ALWAYS);
+  Graphics::RenderState::SetCullMode(VK_CULL_MODE_NONE);
+
+  CHECK_ERR(Graphics::RenderState::SetRenderTargets(context, {Graphics::RenderState::RenderTarget{
+                                                                 .blendMode = Graphics::DefaultBlendMode,
+                                                                 .texture = camera.GetOwnedTextures().PostProcessed,
+                                                                 .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
+                                                             }}));
+
+  CHECK_ERR(Renderer::DrawFullScreen(context));
+
+  return {};
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-auto DrawEditorGUI(const Ref<Engine::Scene> &scene) -> Error {
+auto DrawEditorGUI(const Ref<Scene> &scene) -> Error {
   CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().DrawGUI(*Graphics::GetCurrentGraphicsContext()));
 
   if (ImGui::GetTextLineHeightWithSpacing() == 0) {
@@ -1208,7 +1275,7 @@ auto MoveData::Update() -> void {
     return;
   }
 
-  TransformGizmo(*this, Editor::EditorCamera.get<CameraMatrices>().GetRay(CurrentMousePosition));
+  TransformGizmo(*this, Editor::EditorCamera.get<Camera>().GetRay(CurrentMousePosition));
 }
 
 auto MoveData::Apply() -> void {
@@ -1391,11 +1458,10 @@ inline auto DrawRotationWidget(const Math::Vec3 &origin, const Math::Vec3 &upwar
 
 auto Editor::DrawGizmo() -> void {
   const auto &camera = EditorCamera.get<Camera>();
-  const auto &matrices = EditorCamera.get<CameraMatrices>();
 
-  float scale = (MoveInfo.Origin - matrices.GetPosition()).Length() * 0.15F; // NOLINT
+  float scale = (MoveInfo.Origin - camera.GetPosition()).Length() * 0.15F; // NOLINT
   const float thickness = 6.0F;
-  Math::Vec3 originToCamera = (matrices.GetPosition() - MoveInfo.Origin).Normalize();
+  Math::Vec3 originToCamera = (camera.GetPosition() - MoveInfo.Origin).Normalize();
 
   float arrowLength = scale;
   float arrowHeadLength = scale * 0.2F; // NOLINT

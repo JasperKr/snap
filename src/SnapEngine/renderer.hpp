@@ -151,7 +151,7 @@ struct Renderer {
   auto GetNoMaterial() const -> const Material & { return NoMaterial; }
   auto GetMaterialsBuffer() const -> Ref<Graphics::StructuredBuffer> { return MaterialsBuffer; }
   auto GetModelTransformsBuffer() const -> Ref<Graphics::StructuredBuffer> { return ModelTransformsBuffer; }
-  auto AssureModelTransformBufferSize(size_t minimumSize) -> Error;
+  auto AssureModelBufferSizes(const Graphics::GraphicsContext &context, size_t minimumSize) -> Error;
 
   auto GetSceneLightBuffers() -> Lights & { return SceneLightBuffers; }
   auto GetSceneLightBuffers() const -> const Lights & { return SceneLightBuffers; }
@@ -200,6 +200,7 @@ struct Renderer {
 
   Graphics::GapAllocator MeshAllocator{96, 96}; // the stride of GPUMesh with std430
   Ref<Graphics::StructuredBuffer> MeshBuffer;
+  Ref<Graphics::Buffer> MeshIndices;
 
   Ref<Graphics::StructuredBuffer> LightProbeBuffer;
 

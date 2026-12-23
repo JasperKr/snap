@@ -90,8 +90,9 @@ public struct _CameraData {
 
   public ProjectionType GetProjectionType() { return ProjectionType(Settings & 1); }
   public bool HistoryInvalidated() { return (Settings & 2) != 0; }
-  public uint GetShadowCascadeCount() { return (Settings >> 2) & 8; }
-  public bool SpecularEnabled() { return (Settings & (1 << 10)) != 0; }
+  public bool SpecularEnabled() { return (Settings & 4) != 0; }
+  public bool DepthOnly() { return (Settings & 8) != 0; }
+  public bool ForceOpaque() { return (Settings & 16) != 0; }
 };
 
 public uniform StructuredBuffer<_CameraData>.Handle CameraData;

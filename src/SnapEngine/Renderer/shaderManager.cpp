@@ -57,6 +57,8 @@ const std::unordered_map<ShaderKey, ShaderConfiguration> ShaderConfigurations = 
     {ShaderKey::LodsIndirect, {.path = "Scripting/Graphics/Shaders/Geometry/Indirect/selectLodsIndirect.slang"}},
 
     {ShaderKey::TAA, {.path = "Scripting/Graphics/Shaders/PostProcessing/taa.slang"}},
+
+    {ShaderKey::Outline, {.path = "Scripting/Graphics/Shaders/Editor/outline.slang"}},
 };
 
 auto ShaderManager::GetShader(ShaderKey shaderKey) -> Result<Ref<Graphics::Shader>> {

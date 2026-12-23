@@ -29,7 +29,6 @@ groupshared uint Counts[64];
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void computeMain(uint invocation: SV_DispatchThreadID, uint group: SV_GroupID, uint localID: SV_GroupIndex) {
-
   uint globalID = invocation * ITEMS_PER_THREAD;
   uint renderInfoCount = RenderInfoCount[MaterialVariant];
 

@@ -40,6 +40,7 @@ SnapEngine.editor = {
   cameraSpeed = 10,
 }
 
+snap.editor.initialize();
 snap.editor.setCamera(camera)
 
 local probe = scene:newLightProbe("Light probe", 100, 100)
@@ -57,6 +58,7 @@ local function draw(delta)
   scene:drawUIElement();
 
   camera:render(scene)
+  snap.editor.overlaySelectedObjectsOutline(scene);
   snap.graphics.setShader()
 
   if ImGui.Begin("Debug Info") then

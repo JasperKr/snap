@@ -47,6 +47,8 @@ enum class ShaderKey : uint8_t {
   LodsIndirect,
 
   TAA,
+
+  Outline,
 };
 
 struct ShaderConfiguration {

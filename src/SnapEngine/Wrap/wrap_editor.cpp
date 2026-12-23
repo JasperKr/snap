@@ -8,10 +8,24 @@
 
 namespace Engine::Wrap_Editor {
 
+auto wrap_Initialize(lua_State *state) -> int {
+  LUA_CK_ERR(Editor::Initialize(*Graphics::GetCurrentGraphicsContext()));
+
+  return {};
+}
+
 auto wrap_PickObject(lua_State *state) -> int {
   Math::Vec2 mousePos = Math::Vec2{luaL_checkscalar(state, 1), luaL_checkscalar(state, 2)};
 
   LUA_CK_ERR(Editor::PickEntity(*Graphics::GetCurrentGraphicsContext(), mousePos));
+
+  return 0;
+}
+
+auto wrap_OverlaySelectedObjectsOutline(lua_State *state) -> int {
+  auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<::Engine::Scene>(state, 1));
+
+  LUA_CK_ERR(Editor::RenderSelectedObjectsOutline(*Graphics::GetCurrentGraphicsContext(), *scene));
 
   return 0;
 }

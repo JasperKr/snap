@@ -8,6 +8,7 @@ import Geometry.transform;
 uniform RWStructuredBuffer<uint>.Handle NodeCount;
 uniform RWStructuredBuffer<NodeInfo>.Handle NodeInfos;
 
+uniform StructuredBuffer<uint>.Handle MeshIndices;
 uniform StructuredBuffer<Mesh>.Handle Meshes;
 uniform uint MeshCount;
 
@@ -21,10 +22,12 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
     return;
   }
 
-  Mesh mesh = Meshes[invocation];
+  uint meshIndex = MeshIndices[invocation];
+  Mesh mesh = Meshes[meshIndex];
+
 #ifdef __DEBUG
   Material material = mesh.GetMaterial();
-  uint bufferIdx = GetBufferIndex(material.alphaMode, material.cullMode);
+  uint bufferIdx = GetBufferIndex(CameraData[0].ForceOpaque() ? AlphaMode.Opaque : material.alphaMode, material.cullMode);
 #endif
   float4x4 transform = mesh.GetTransform();
   float3 viewPos = CameraData[0].WorldToView(mesh.Bounds.xyz);
@@ -43,7 +46,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
     uint localIdx = WavePrefixSum(mesh.RootNodeCount);
 
     for (int i = 0; i < mesh.RootNodeCount; i++) {
-      NodeInfos[sharedIdx + localIdx + i] = { invocation, i };
+      NodeInfos[sharedIdx + localIdx + i] = { meshIndex, i };
     }
 
 #ifdef __DEBUG

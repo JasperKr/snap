@@ -9,9 +9,11 @@
 
 namespace Engine::Wrap_Editor {
 
+auto wrap_Initialize(lua_State *state) -> int;
 auto wrap_PickObject(lua_State *state) -> int;
 auto wrap_DeselectObjects(lua_State *state) -> int;
 auto wrap_SetCamera(lua_State *state) -> int;
+auto wrap_OverlaySelectedObjectsOutline(lua_State *state) -> int;
 auto wrap_SetRelativeMousePosition(lua_State *state) -> int;
 
 auto wrap_StartTranslating(lua_State *state) -> int;
@@ -23,9 +25,11 @@ auto wrap_CancelTransform(lua_State *state) -> int;
 auto wrap_IsTransforming(lua_State *state) -> int;
 
 static const std::vector<luaL_Reg> EditorLib = {
+    {"initialize", wrap_Initialize},
     {"pickObject", wrap_PickObject},
     {"deselectObjects", wrap_DeselectObjects},
     {"setCamera", wrap_SetCamera},
+    {"overlaySelectedObjectsOutline", wrap_OverlaySelectedObjectsOutline},
     {"setRelativeMousePosition", wrap_SetRelativeMousePosition},
     {"startTranslating", wrap_StartTranslating},
     {"startRotating", wrap_StartRotating},

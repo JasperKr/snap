@@ -16,7 +16,6 @@
 #include "Renderer/lightProbe.hpp"
 #include "Renderer/shaderManager.hpp"
 #include "Scene/camera.hpp"
-#include "Scene/cameraMatrices.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "renderer.hpp"
@@ -347,17 +346,6 @@ const static std::array<Engine::Transform, 6> Transforms = {
 
 const static Math::Matrix4x4 ProjectionMatrix = Math::Matrix4x4::Perspective(Math::DegToRad(90.0F), 1.0F, 0.1F, 100.0F);
 
-const static Engine::CameraMatrices CameraMatrices{
-    .ViewMatrix = Math::Matrix4x4::Identity(),
-    .InverseViewMatrix = Math::Matrix4x4::Identity(),
-    .ProjectionMatrix = ProjectionMatrix,
-    .InverseProjectionMatrix = ProjectionMatrix.InverseTranspose(),
-    .ViewProjectionMatrix = ProjectionMatrix,
-    .InverseViewProjectionMatrix = ProjectionMatrix.InverseTranspose(),
-    .RotationProjectionMatrix = ProjectionMatrix,
-    .InverseRotationProjectionMatrix = ProjectionMatrix.InverseTranspose(),
-};
-
 auto LightprobePrefilterManager::PrefilterLightProbe(const Graphics::GraphicsContext &context, LightProbe &lightProbe, Engine::Scene &scene,
                                                      const Transform &transform) -> Error {
 
@@ -371,26 +359,11 @@ auto LightprobePrefilterManager::PrefilterLightProbe(const Graphics::GraphicsCon
     cubemapTransfrom.SetPosition(transform.GetPosition());
     cubemapTransfrom.UpdateLocalMatrix();
     cubemapTransfrom.UpdateWorldMatrix(nullptr);
-
-    Engine::CameraMatrices drawMatrices = CameraMatrices;
-
-    const auto &worldMatrix = cubemapTransfrom.GetWorldMatrix();
-
-    drawMatrices.ViewMatrix = worldMatrix.InverseTranspose();
-    drawMatrices.InverseViewMatrix = worldMatrix;
-    drawMatrices.RotationMatrix = drawMatrices.ViewMatrix.AsMatrix3x3();
-    drawMatrices.InverseRotationMatrix = drawMatrices.RotationMatrix.Transpose();
-    drawMatrices.Update();
-
-    Engine::DrawData drawData{
-        .Transform = cubemapTransfrom,
-        .Matrices = drawMatrices,
-    };
-
-    CHECK_ERR(Camera.WriteToBuffer(drawMatrices, cubemapTransfrom));
+    Camera.Update(cubemapTransfrom.GetWorldMatrix());
+    CHECK_ERR(Camera.WriteToBuffer());
 
     Camera.InvalidateHistory();
-    CHECK_ERR(Camera.Render(context, drawData, scene));
+    CHECK_ERR(Camera.Render(context, scene));
 
     Graphics::RenderState::SetShader({});
 
@@ -419,17 +392,8 @@ auto LightprobePrefilterManager::PrefilterEnvironment(const Graphics::GraphicsCo
     cubemapTransfrom.UpdateLocalMatrix();
     cubemapTransfrom.UpdateWorldMatrix(nullptr);
 
-    Engine::CameraMatrices drawMatrices = CameraMatrices;
-
-    const auto &worldMatrix = cubemapTransfrom.GetWorldMatrix();
-
-    drawMatrices.ViewMatrix = worldMatrix.InverseTranspose();
-    drawMatrices.InverseViewMatrix = worldMatrix;
-    drawMatrices.RotationMatrix = drawMatrices.ViewMatrix.AsMatrix3x3();
-    drawMatrices.InverseRotationMatrix = drawMatrices.RotationMatrix.Transpose();
-    drawMatrices.Update();
-
-    CHECK_ERR(Camera.WriteToBuffer(drawMatrices, cubemapTransfrom));
+    Camera.Update(cubemapTransfrom.GetWorldMatrix());
+    CHECK_ERR(Camera.WriteToBuffer());
 
     Camera.InvalidateHistory();
     CHECK_ERR(Camera.RenderSkyboxOnly(context, Environment{.SkyboxTexture = skyboxTexture}));

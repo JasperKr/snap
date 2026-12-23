@@ -1,11 +1,13 @@
 #pragma once
 
 #include "Graphics/buffer.hpp"
+#include "Graphics/graphicsContext.hpp"
 #include "Modules/Math/quaternion.hpp"
 #include "Modules/Math/ray.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
+#include "Scene/camera.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include <flecs.h>
@@ -80,12 +82,23 @@ struct MoveData {
   auto Cancel() -> void;
 };
 
+struct EditorStyle {
+  Math::Vec4 OutlineColor = {0.1, 1.25, 0.1, 1.0};
+};
+
 struct Editor {
   static std::queue<PickEntityReadback> PickedEntities;
   static MoveData MoveInfo;
 
+  static EditorStyle Style;
+
   static std::vector<flecs::entity> SelectedEntities;
   static flecs::entity EditorCamera;
+  static Camera OutlineCamera;
+
+  static auto Initialize(const Graphics::GraphicsContext &context) -> Error;
+
+  static auto RenderSelectedObjectsOutline(const Graphics::GraphicsContext &context, Scene &scene) -> Error;
 
   static void GizmoTranslation(const Math::Ray &currentRay, Transform &transform);
   static void GizmoRotation(const Math::Ray &currentRay, Transform &transform);

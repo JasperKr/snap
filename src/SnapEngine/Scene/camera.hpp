@@ -4,24 +4,18 @@
 #include "Graphics/bufferformat.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/texture.hpp"
+#include "Modules/Math/ray.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/type.hpp"
 #include "Renderer/rendertargetManager.hpp"
-#include "Scene/cameraMatrices.hpp"
 #include "Scene/environment.hpp"
-#include "Scene/transform.hpp"
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
 #include <cstdint>
 #include <vector>
 namespace Engine {
-
-struct DrawData {
-  Transform Transform;
-  CameraMatrices Matrices;
-};
 
 enum class AgxLook : uint8_t {
   Default,
@@ -35,6 +29,8 @@ struct Camera { // NOLINT
   struct Settings {
     bool DoPostProcessing = true;
     bool DrawPrimitives = false;
+    bool DepthOnly = false;
+    bool ForceOpaque = false;
 
     Math::Vec3 AlbedoWeights = {0.1, 0.1, 0.1};
     Math::Vec3 MaterialWeights = {0.1, 0.1, 0.1};
@@ -47,38 +43,51 @@ struct Camera { // NOLINT
     bool SpecularEnabled = true;
   };
 
+  struct Matrices {
+    Math::Matrix4x4 RotationMatrix;
+    Math::Matrix4x4 InverseRotationMatrix;
+    Math::Matrix4x4 ViewMatrix;
+    Math::Matrix4x4 InverseViewMatrix;
+    Math::Matrix4x4 ProjectionMatrix;
+    Math::Matrix4x4 InverseProjectionMatrix;
+    Math::Matrix4x4 ViewProjectionMatrix;
+    Math::Matrix4x4 InverseViewProjectionMatrix;
+    Math::Matrix4x4 RotationProjectionMatrix;
+    Math::Matrix4x4 InverseRotationProjectionMatrix;
+  };
+
+  Matrices Matrices;
+  Math::Vec2 Jitter;
+
+  [[nodiscard]] auto GetForward() const -> Math::Vec3;
+  [[nodiscard]] auto GetUp() const -> Math::Vec3;
+  [[nodiscard]] auto GetRight() const -> Math::Vec3;
+  [[nodiscard]] auto GetPosition() const -> Math::Vec3;
+  [[nodiscard]] auto Project(Math::Vec3 position) const -> Math::Vec3;
+  [[nodiscard]] auto InverseProject(Math::Vec3 uvs) const -> Math::Vec3;
+  [[nodiscard]] auto InverseProject_Rotation(Math::Vec3 uvs) const -> Math::Vec3;
+  [[nodiscard]] auto GetRay(Math::Vec2 uvs) const -> Math::Ray;
+  [[nodiscard]] auto GetFrustum() const -> struct Frustum;
+  auto Update(const Math::Matrix4x4 &worldMatrix) -> void;
+
   void SetVerticalFOV(float fovDeg);
-
   void SetAspectRatio(float aspectRatio);
-
   void SetNearPlane(float nearPlane);
-
   void SetFarPlane(float farPlane);
-
-  void SetSettings(const Settings &newSettings) { settings = newSettings; }
-
-  [[nodiscard]] auto GetAspectRatio() const -> float { return AspectRatio; }
-
-  [[nodiscard]] auto GetVerticalFOV() const -> float { return verticalFOVDeg; }
-
-  [[nodiscard]] auto GetNearPlane() const -> float { return NearPlane; }
-
-  [[nodiscard]] auto GetFarPlane() const -> float { return FarPlane; }
-
-  [[nodiscard]] auto GetBuffer() const -> Ref<Graphics::StructuredBuffer> { return CameraBuffer; }
-
-  [[nodiscard]] auto GetDimensions() const -> Math::Uvec2 { return Dimensions; }
-
+  void SetSettings(const Settings &newSettings);
   auto SetDimensions(Math::Uvec2 newDimensions) -> void;
 
+  [[nodiscard]] auto GetAspectRatio() const -> float;
+  [[nodiscard]] auto GetVerticalFOV() const -> float;
+  [[nodiscard]] auto GetNearPlane() const -> float;
+  [[nodiscard]] auto GetFarPlane() const -> float;
+  [[nodiscard]] auto GetBuffer() const -> Ref<Graphics::StructuredBuffer>;
+  [[nodiscard]] auto GetDimensions() const -> Math::Uvec2;
+
   static void RegisterCameraSystems(struct Scene &scene);
-
   static auto Create(const Graphics::GraphicsContext &context, float verticalFOVDeg, Math::Uvec2 Dimensions, float near, float far) -> Result<Camera>;
-
-  auto WriteToBuffer(const CameraMatrices &cameraMatrices, const Transform &transform) const -> Error;
-
-  auto Render(const Graphics::GraphicsContext &context, const DrawData &drawData, Scene &scene) -> Error;
-
+  auto WriteToBuffer() const -> Error;
+  auto Render(const Graphics::GraphicsContext &context, Scene &scene, const std::vector<uint32_t> *drawList = nullptr) -> Error;
   auto RenderSkyboxOnly(const Graphics::GraphicsContext &context, const Environment &environment) -> Error;
 
   // Descriptors for the textures we'd like to own.
@@ -215,7 +224,6 @@ struct Camera { // NOLINT
   [[nodiscard]] auto GetRendertargets() const -> const CameraRendertargets &;
   [[nodiscard]] auto GetSettings() const -> Settings;
   [[nodiscard]] auto GetPersistentTextureSettings() const -> PersistentTextureSettings;
-  [[nodiscard]] auto GetDimensions() -> Math::Uvec2;
 
   auto InvalidateHistory() -> void;
   auto ReleaseRendertargets() -> Error;
@@ -230,17 +238,14 @@ struct Camera { // NOLINT
 
   ~Camera() { auto err = ReleaseRendertargets(); }
 
-private:
   Settings settings;
   PersistentTextureSettings persistentTextureSettings;
 
-  float verticalFOVDeg{};
   float VerticalFOVRad{};
   Math::Uvec2 Dimensions;
   float AspectRatio{};
   float NearPlane{};
   float FarPlane{};
-  Math::Vec2 Jitter;
 
   Ref<struct Graphics::StructuredBuffer> CameraBuffer;
 
@@ -253,23 +258,20 @@ private:
   bool ProjectionDirty = true;
   bool HistoryInvalidated = true;
 
+private:
   auto ConfigureRendertargets() -> void;
-
   auto ApplyPostProcessing(const Graphics::GraphicsContext &context) -> Error;
-
   auto RenderSkybox(const Graphics::GraphicsContext &context, const Environment &environment) -> Error;
-
   auto FillSkybox(const Graphics::GraphicsContext &context, const Environment &environment) -> Error;
-
-  auto ApplyLightProbes(const Graphics::GraphicsContext &context, const DrawData &drawData, Scene &scene) -> Error;
+  auto ApplyLightProbes(const Graphics::GraphicsContext &context, Scene &scene) -> Error;
 
   auto ApplyAmbientOcclusion(const Graphics::GraphicsContext &context) -> Error;
   auto CalculateShadows(const Graphics::GraphicsContext &context) -> Error;
-  auto ApplyLighting(const Graphics::GraphicsContext &context, const DrawData &drawData, Scene &scene) -> Error;
+  auto ApplyLighting(const Graphics::GraphicsContext &context, Scene &scene) -> Error;
   auto ApplyVolumetricLighting(const Graphics::GraphicsContext &context) -> Error;
   auto CalculateVariance(const Graphics::GraphicsContext &context) -> Error;
 
-  auto UpdateClosestLightProbes(int max, std::vector<uint8_t> &data, const DrawData &drawData, Scene &scene) -> void;
+  auto UpdateClosestLightProbes(int max, std::vector<uint8_t> &data, Scene &scene) -> void;
 };
 
 extern const Graphics::BufferFormat CameraBufferFormat;
@@ -315,6 +317,17 @@ struct LuaCamera : LuaWrap::LuaECSObject {
 
   static auto GetPersistentTextureSettings(lua_State *state) -> int;
   static auto SetPersistentTextureSettings(lua_State *state) -> int;
+
+  static auto GetRotationMatrix(lua_State *state) -> int;
+  static auto GetInverseRotationMatrix(lua_State *state) -> int;
+  static auto GetViewMatrix(lua_State *state) -> int;
+  static auto GetInverseViewMatrix(lua_State *state) -> int;
+  static auto GetProjectionMatrix(lua_State *state) -> int;
+  static auto GetInverseProjectionMatrix(lua_State *state) -> int;
+  static auto GetViewProjectionMatrix(lua_State *state) -> int;
+  static auto GetInverseViewProjectionMatrix(lua_State *state) -> int;
+  static auto GetRotationProjectionMatrix(lua_State *state) -> int;
+  static auto GetInverseRotationProjectionMatrix(lua_State *state) -> int;
 };
 
 auto GetLuaCameraClass() -> ::LuaWrap::LuaClass;

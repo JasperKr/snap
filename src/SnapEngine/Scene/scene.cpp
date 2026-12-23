@@ -66,6 +66,7 @@
 #include <imgui.h>
 #include <lua.hpp>
 #include <public/tracy/Tracy.hpp>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -114,7 +115,7 @@ auto Scene::RefitAccelerationStructures(const GraphicsContext &context) -> Error
   return {};
 }
 
-auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frustum, const Camera &camera) -> Error {
+auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frustum, const Camera &camera, const std::vector<uint32_t> *drawList) -> Error {
   auto &renderer = Renderer::RendererInstance;
   auto &manager = renderer.GetShaderManager();
   auto &geometryBuffers = renderer.Geometry.DrawBuffers;
@@ -123,13 +124,11 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   uint32_t lodTreeUpperBound = 0;
   world.each<Geometry>([&lodTreeUpperBound](const Geometry &geometry) -> void { lodTreeUpperBound = std::max(geometry.lodBvhDepth, lodTreeUpperBound); });
 
-  // Prepare model transform buffer
-
   struct ModelTransformData {
     ModelTransformData() = default;
 
-    Math::Matrix4x4 modelMatrix{};  // NOLINT
-    Math::Matrix4x4 normalMatrix{}; // NOLINT
+    Math::Matrix4x4 modelMatrix;
+    Math::Matrix4x4 normalMatrix;
 
     constexpr explicit ModelTransformData(const Transform &transform) : modelMatrix(transform.GetWorldMatrix()) {
       normalMatrix = Math::Matrix4x4(transform.GetNormalMatrix());
@@ -137,7 +136,11 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   };
 
   static std::vector<ModelTransformData> modelTransforms;
+  static std::vector<uint32_t> meshIndices;
+
   modelTransforms.resize(renderer.TransformAllocator.backingAllocationSize / renderer.TransformAllocator.itemSize);
+  meshIndices.clear();
+
   uint32_t offset = UINT32_MAX;
   uint32_t max = 0;
 
@@ -145,9 +148,22 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     offset = std::min(offset, geometry.transformIndex);
     max = std::max(max, geometry.transformIndex + 1);
     modelTransforms.at(geometry.transformIndex) = ModelTransformData(entity.get_mut<Transform>());
+    meshIndices.emplace_back(geometry.meshIndex);
   });
 
-  CHECK_ERR(renderer.AssureModelTransformBufferSize(count));
+  if (drawList != nullptr) {
+    count = drawList->size();
+  }
+
+  CHECK_ERR(renderer.AssureModelBufferSizes(context, count));
+
+  if (drawList == nullptr) {
+    if (count > 0) {
+      CHECK_ERR(renderer.MeshIndices->SetData(context, std::span<uint32_t>{meshIndices}));
+    }
+  } else {
+    CHECK_ERR(renderer.MeshIndices->SetData(context, std::span<const uint32_t>{*drawList}));
+  }
 
   if (max != 0) {
     auto span = std::span<const ModelTransformData>(modelTransforms.data() + offset, max - offset); // NOLINT
@@ -159,10 +175,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   auto prefixSum = CHECK_RES(manager.GetShader(Renderer::ShaderKey::PrefixSum));
 
   RenderState::SetShader(cullRough);
-
-  // for (uint32_t i = 0; i < geometryBuffers.RenderInfo.size(); i++) {
-  //   CHECK_ERR(cullRough->Send(context, KeyElement{"RenderInfos", i}, {geometryBuffers.RenderInfo.at(i), StorageBuffer::write}));
-  // }
 
   RenderState::PushDebugMarker("Cull meshes");
 
@@ -181,6 +193,7 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   CHECK_ERR(cullRough->Send(context, "NodeInfos", {geometryBuffers.NodeInfoA, StorageBuffer::readwrite}));
 
   CHECK_ERR(UniformWriter::Send(cullRough, "MeshCount", (uint32_t)count));
+  CHECK_ERR(cullRough->Send(context, "MeshIndices", {renderer.MeshIndices, StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "Meshes", {renderer.MeshBuffer->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "CameraData", {camera.GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(cullRough->Send(context, "Materials", {renderer.GetMaterialsBuffer()->GetBuffer(), StorageBuffer::read}));
@@ -202,7 +215,7 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   ERR_ASSERT(lodTreeUpperBound < 32);
 
-  for (uint32_t i = 0; i < 6; i++) {
+  for (uint32_t i = 0; i < (camera.settings.DepthOnly ? 3 : 6); i++) {
     CHECK_ERR(selectLods->Send(context, KeyElement{"RenderInfos", i}, {geometryBuffers.RenderInfo.at(i), StorageBuffer::readwrite}));
   }
 
@@ -214,22 +227,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   CHECK_ERR(selectLods->Send(context, "ClusterCount", {geometryBuffers.Counts, StorageBuffer::readwrite, ClusterCntRange.x, ClusterCntRange.y}));
 
   CHECK_ERR(UniformWriter::Send(selectLods, "Threshold", renderer.LodThreshold));
-
-  VkMemoryBarrier2 memoryBarrier{
-      .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-      .pNext = nullptr,
-      .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT_KHR | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-      .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-      .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT_KHR | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-      .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-  };
-
-  VkDependencyInfo info{
-      .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-      .pNext = nullptr,
-      .memoryBarrierCount = 1,
-      .pMemoryBarriers = &memoryBarrier,
-  };
 
   for (uint32_t i = 0; i <= lodTreeUpperBound; i++) {
     auto range = Ranges.at(i & 1U);
@@ -245,8 +242,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
     CHECK_ERR(lodsIndirect->Send(context, "DispatchInfo", {geometryBuffers.DrawCommands, StorageBuffer::write, SelectLodCmdRange.x, SelectLodCmdRange.y}));
     CHECK_ERR(Dispatch(context, {1, 1, 1}));
 
-    CHECK_ERR(GetVirtualCommandBuffer()->PipelineBarrier2(&info));
-
     CHECK_ERR(selectLods->Send(context, "NodeCount", {geometryBuffers.Counts, StorageBuffer::read, range.x, range.y}));
     CHECK_ERR(selectLods->Send(context, "NodeInfos", {buffer, StorageBuffer::read}));
 
@@ -257,8 +252,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
     RenderState::SetShader(selectLods);
     CHECK_ERR(DispatchIndirect(context, geometryBuffers.DrawCommands, 16 * 12));
-
-    CHECK_ERR(GetVirtualCommandBuffer()->PipelineBarrier2(&info));
   }
 
   RenderState::PopDebugMarker();
@@ -278,7 +271,7 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   CHECK_ERR(prefixSum->Send(context, "RenderInfoCount", {geometryBuffers.Counts, StorageBuffer::read, RenderInfoRange.x, RenderInfoRange.y}));
   CHECK_ERR(prefixSum->Send(context, "PrefixInfos", {geometryBuffers.PrefixSumInfo, StorageBuffer::readwrite}));
 
-  for (uint32_t i = 0; i < 6; i++) {
+  for (uint32_t i = 0; i < (camera.settings.DepthOnly ? 3 : 6); i++) {
     CHECK_ERR(geometryBuffers.PrefixSumInfo->Clear(context, 0, 0, geometryBuffers.PrefixSumInfo->size));
     CHECK_ERR(prefixSum->Send(context, "RenderInfos", {geometryBuffers.RenderInfo.at(i), StorageBuffer::readwrite}));
     CHECK_ERR(UniformWriter::Send(prefixSum, "MaterialVariant", i));
@@ -378,6 +371,10 @@ auto Scene::DrawOpaqueModels(const GraphicsContext &context, Camera &camera) -> 
 
   Graphics::RenderState::PopDebugMarker();
 
+  if (camera.settings.DepthOnly) {
+    return {};
+  }
+
   textures.Albedo = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Albedo))->GetTexture();
   textures.Normal = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Normal))->GetTexture();
   textures.Material = CHECK_RES(Renderer::GlobalRenderTargetManager.GetRendertarget(context, rendertargets.Material))->GetTexture();
@@ -460,7 +457,6 @@ auto Scene::DrawTransparentModels(const GraphicsContext &context, Camera &camera
   Graphics::RenderState::PushDebugMarker("Transparent Materials");
 
   RenderState::SetWindingOrder(VK_FRONT_FACE_COUNTER_CLOCKWISE);
-
   RenderState::SetDepthMode(true, false, VK_COMPARE_OP_GREATER);
   RenderState::SetShader(forward);
 
@@ -611,10 +607,7 @@ Scene::Scene(std::string name) : name(std::move(name)) {
   preRender.emplace_back(world.system<Camera>().kind(0).each([this](flecs::entity entity, const Camera &camera) -> auto {
     [[unlikely]] if (lastUpdateResult.IsError()) { return; }
 
-    auto &transform = entity.get_mut<Transform>();
-    auto &cameraMatrices = entity.get_mut<CameraMatrices>();
-
-    lastUpdateResult = camera.WriteToBuffer(cameraMatrices, transform);
+    lastUpdateResult = camera.WriteToBuffer();
   }));
 
   preRender.emplace_back(world.system<Geometry, LocalBounds>().kind(0).each([this](flecs::entity entity, Geometry &geometry, LocalBounds &bounds) -> auto {

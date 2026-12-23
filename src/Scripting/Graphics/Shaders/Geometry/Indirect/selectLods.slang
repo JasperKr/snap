@@ -59,7 +59,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
       }
     } else {
       Material material = mesh.GetMaterial();
-      uint bufferIndex = GetBufferIndex(material.alphaMode, material.cullMode);
+      uint bufferIndex = GetBufferIndex(CameraData[0].ForceOpaque() ? AlphaMode.Opaque : material.alphaMode, material.cullMode);
 
       for (int i = 0; i < 6; i++) {
         if (i == bufferIndex) {

@@ -6,8 +6,8 @@
 #include "Graphics/graphicsState.hpp"
 #include "Graphics/shader.hpp"
 #include "Graphics/texture.hpp"
+#include "Modules/Helpers/utils.hpp"
 #include "Modules/color.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/filesystem.hpp"
 #include "Modules/imageData.hpp"
@@ -91,11 +91,20 @@ auto Renderer::GetNewMaterialIndex() -> Result<size_t> {
   return newIndex;
 }
 
-auto Renderer::AssureModelTransformBufferSize(size_t minimumSize) -> Error {
+auto Renderer::AssureModelBufferSizes(const Graphics::GraphicsContext &context, size_t minimumSize) -> Error {
   if (minimumSize >= ModelTransformsBuffer->GetElementCount()) {
-    auto newElementCount = ModelTransformsBuffer->GetElementCount() * 2;
+    auto newElementCount = Utils::NextCapacity(ModelTransformsBuffer->GetElementCount(), minimumSize);
 
-    ModelTransformsBuffer = CHECK_RES(ModelTransformsBuffer->Grow(*Graphics::GetCurrentGraphicsContext(), newElementCount));
+    ModelTransformsBuffer = CHECK_RES(ModelTransformsBuffer->Grow(context, newElementCount));
+  }
+
+  if (minimumSize >= MeshIndices->size / sizeof(uint32_t)) {
+    auto newSize = Utils::NextCapacity(MeshIndices->size, minimumSize * sizeof(uint32_t));
+
+    MeshIndices = CHECK_RES(Graphics::Buffer::Create(context, {.size = minimumSize,
+                                                               .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                                               .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                               .debugName = "Mesh indices buffer"}));
   }
 
   return {};
@@ -127,6 +136,10 @@ auto Renderer::InitializeMeshBuffer(const Graphics::GraphicsContext &context, si
 
   ERR_ASSERT(sizeof(GPUMesh) == format.GetStride());
   MeshBuffer = CHECK_RES(Graphics::StructuredBuffer::Create(context, format, initialSize, meshBufferCreateInfo));
+  MeshIndices = CHECK_RES(Graphics::Buffer::Create(context, {.size = initialSize * sizeof(uint32_t),
+                                                             .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                                             .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                             .debugName = "Mesh indices buffer"}));
 
   return {};
 }
