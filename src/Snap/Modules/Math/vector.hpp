@@ -59,6 +59,7 @@ struct Vec2 {
   [[nodiscard]] auto DistanceSqr(const Vec2 &other) const -> float;
   [[nodiscard]] auto Dot(const Vec2 &other) const -> float;
   [[nodiscard]] auto Cross(const Vec2 &other) const -> Vec2;
+  [[nodiscard]] auto Abs() const -> Vec2;
 
   [[nodiscard]] auto Max(const Vec2 &other) const -> Vec2;
   [[nodiscard]] auto Max(float scalar) const -> Vec2;
@@ -129,6 +130,7 @@ struct Vec3 {
   [[nodiscard]] auto Dot(const Vec3 &other) const -> float;
   [[nodiscard]] auto Cross(const Vec3 &other) const -> Vec3;
   [[nodiscard]] auto GetTangent() const -> Vec3;
+  [[nodiscard]] auto Abs() const -> Vec3;
 
   [[nodiscard]] auto Max(const Vec3 &other) const -> Vec3;
   [[nodiscard]] auto Max(float scalar) const -> Vec3;

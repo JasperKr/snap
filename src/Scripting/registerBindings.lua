@@ -123,6 +123,14 @@ SnapEngine.keybindings.addAction("Gizmo - xyz freeform", snap.editor.setTransfor
 SnapEngine.keybindings.addAction("Gizmo - Cancel", snap.editor.cancelTransform)
 SnapEngine.keybindings.addAction("Gizmo - Finalize", snap.editor.applyTransform)
 
+SnapEngine.keybindings.addAction("Open Add Entity Menu", snap.editor.openAddEntityMenu)
+
+SnapEngine.keybindings.addBinding({
+  action = "Open Add Entity Menu",
+  high = "lshift",
+  rising = "a"
+})
+
 SnapEngine.keybindings.addBinding({
   action = "Gizmo - Translate",
   rising = "g",

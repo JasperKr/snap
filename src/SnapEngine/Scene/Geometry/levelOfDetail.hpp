@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Scene/Geometry/bounds.hpp"
+#include "Scene/displayName.hpp"
 #include "Wrap/wrap_engine.hpp"
 #include <flecs.h>
 #include <string>
@@ -13,12 +14,13 @@ struct LevelOfDetail {
   float TransitionThreshold = 0.0F;
 
   static auto CreateLevelOfDetail(flecs::world &world, const std::string &name, float transitionThreshold) -> flecs::entity {
-    auto lod = world.entity(name.c_str());
+    auto lod = world.entity();
     lod.set<LevelOfDetail>(LevelOfDetail{.TransitionThreshold = transitionThreshold});
 
     lod.add<Engine::WorldBounds>();
     lod.add<Engine::LocalBounds>();
     lod.add<Engine::Transform>();
+    lod.set<DisplayName>({name});
 
     return lod;
   };

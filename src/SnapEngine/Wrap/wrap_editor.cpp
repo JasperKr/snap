@@ -1,8 +1,10 @@
 #include "wrap_editor.hpp"
 #include "Editor/editor.hpp"
 #include "Graphics/graphics.hpp"
+#include "Modules/Helpers/utils.hpp"
 #include "Scene/camera.hpp"
 #include "Wrap/wrap.hpp"
+#include "Wrap/wrap_engine.hpp"
 #include <lauxlib.h>
 #include <lua.h>
 
@@ -93,6 +95,44 @@ auto wrap_DeselectObjects(lua_State *state) -> int {
   Editor::SelectedEntities.clear();
 
   return 0;
+}
+
+auto wrap_SelectObjects(lua_State *state) -> int {
+  Editor::SelectedEntities.clear();
+
+  if (lua_type(state, 1) == LUA_TTABLE) {
+    for (int i = 0; i < lua_objlen(state, 1); i++) {
+      lua_pushinteger(state, i);
+      lua_gettable(state, 1);
+      Editor::SelectedEntities.emplace_back(*LUA_CK_NULL(::LuaWrap::EntityFromLua(state, -1)));
+      lua_pop(state, 1);
+    }
+  } else {
+    Editor::SelectedEntities = {*LUA_CK_NULL(::LuaWrap::EntityFromLua(state, 1))};
+  }
+
+  return 0;
+}
+auto wrap_AddObjectsToSelection(lua_State *state) -> int {
+  if (lua_type(state, 1) == LUA_TTABLE) {
+    for (int i = 0; i < lua_objlen(state, 1); i++) {
+      lua_pushinteger(state, i);
+      lua_gettable(state, 1);
+      Editor::SelectedEntities.emplace_back(*LUA_CK_NULL(::LuaWrap::EntityFromLua(state, -1)));
+      lua_pop(state, 1);
+    }
+  } else {
+    Editor::SelectedEntities.emplace_back(*LUA_CK_NULL(::LuaWrap::EntityFromLua(state, 1)));
+  }
+
+  return 0;
+}
+auto wrap_RemoveObjectFromSelection(lua_State *state) -> int {
+  auto entity = *LUA_CK_NULL(::LuaWrap::EntityFromLua(state, 1));
+
+  lua_pushinteger(state, Utils::UnorderedErase(Editor::SelectedEntities, entity));
+
+  return 1;
 }
 
 } // namespace Engine::Wrap_Editor

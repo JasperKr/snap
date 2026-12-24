@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <sstream>
 
 namespace Math {
@@ -1256,4 +1257,6 @@ auto Plane::IntersectRay(const Vec3 &origin, const Vec3 &direction) const -> std
   return origin + direction * time;
 }
 
+[[nodiscard]] auto Vec3::Abs() const -> Vec3 { return {std::abs(x), std::abs(y), std::abs(z)}; }
+[[nodiscard]] auto Vec2::Abs() const -> Vec2 { return {std::abs(x), std::abs(y)}; }
 } // namespace Math

@@ -1,6 +1,5 @@
 #include "scene.hpp"
 #include "Editor/editor.hpp"
-#include "Editor/graphicsDebugTools.hpp"
 #include "Graphics/buffer.hpp"
 #include "Graphics/bvh.hpp"
 #include "Graphics/draw.hpp"
@@ -18,13 +17,13 @@
 #include "Modules/Math/matrix.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/bindings.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/reflectBindings.hpp"
 #include "Renderer/lightProbe.hpp"
 #include "Renderer/rendertargetManager.hpp"
 #include "Renderer/shaderManager.hpp"
+#include "Scene/Geometry/Sdf/sdfSphere.hpp"
 #include "Scene/Geometry/Shapes/boxShape.hpp"
 #include "Scene/Geometry/Shapes/capsuleShape.hpp"
 #include "Scene/Geometry/Shapes/convexHullShape.hpp"
@@ -69,7 +68,6 @@
 #include <lua.hpp>
 #include <public/tracy/Tracy.hpp>
 #include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -817,26 +815,24 @@ auto LuaScene::SetEnvironment(lua_State *state) -> int {
 const ::LuaWrap::LuaClass SceneLuaClass{
     .Name = "Scene",
     .Type = Scene::GetType(),
-    .Methods =
-        {
-            {"drawUIElement", LuaScene::DrawUiElement},
-            {"update", LuaScene::Update},
-            {"updateDrawState", LuaScene::UpdateDrawState},
-            {"newModel", LuaModel::Create},
-            {"newShape", LuaShape::Create},
-            {"newLOD", LuaLevelOfDetail::Create},
-            {"newGeometry", LuaGeometry::Create},
-            {"newDirectionalLight", LuaDirectionalLight::Create},
-            {"newPointLight", LuaPointLight::Create},
-            {"newSpotLight", LuaSpotLight::Create},
-            {"newRectangleLight", LuaRectangleLight::Create},
-            {"newSphereLight", LuaSphereLight::Create},
-            {"newCamera", LuaCamera::Create},
-            {"setEnvironment", LuaScene::SetEnvironment},
-            {"newEnvironment", LuaEnvironment::Create},
-            {"newLightProbe", Renderer::LuaLightProbe::Create},
-            {"newVolume", Engine::LuaVolume::Create},
-        },
+    .Methods = {{"drawUIElement", LuaScene::DrawUiElement},
+                {"update", LuaScene::Update},
+                {"updateDrawState", LuaScene::UpdateDrawState},
+                {"newModel", LuaModel::Create},
+                {"newShape", LuaShape::Create},
+                {"newLOD", LuaLevelOfDetail::Create},
+                {"newGeometry", LuaGeometry::Create},
+                {"newDirectionalLight", LuaDirectionalLight::Create},
+                {"newPointLight", LuaPointLight::Create},
+                {"newSpotLight", LuaSpotLight::Create},
+                {"newRectangleLight", LuaRectangleLight::Create},
+                {"newSphereLight", LuaSphereLight::Create},
+                {"newCamera", LuaCamera::Create},
+                {"setEnvironment", LuaScene::SetEnvironment},
+                {"newEnvironment", LuaEnvironment::Create},
+                {"newLightProbe", Renderer::LuaLightProbe::Create},
+                {"newVolume", Engine::LuaVolume::Create},
+                {"newSphereSDF", Engine::LuaSDFSphere::Create}},
     .Children = {},
 };
 

@@ -38,5 +38,6 @@ inline auto GenerateItentifier(Type const *type) -> Identifier {
 
 // Generates a unique name for the given type, using the type name and a unique identifier.
 auto UniqueName(const Type *type) -> std::string;
+auto GetUniqueName(const std::string &baseName) -> std::string;
 
 } // namespace Engine

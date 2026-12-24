@@ -20,6 +20,7 @@
 #include "Scene/node.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
+#include "identifier.hpp"
 #include "material.hpp"
 #include "mikkTSpace.hpp" // IWYU pragma: keep
 #include "renderer.hpp"
@@ -62,7 +63,6 @@ using CullData = Engine::Renderer::MeshletCullData;
 std::vector<std::vector<std::uint8_t>> Buffers;
 std::unordered_map<std::string, std::vector<std::uint8_t>> URICache;
 std::mutex URICacheMutex{};
-std::unordered_map<std::string, uint16_t> NameDuplicateCount;
 std::vector<std::variant<Ref<Image::ImageData>, Ref<Image::CompressedImageData>>> ImageCache;
 std::vector<Ref<Graphics::Texture>> TextureCache;
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
@@ -71,24 +71,7 @@ constexpr fastgltf::Extensions Extensions = fastgltf::Extensions::KHR_lights_pun
                                             fastgltf::Extensions::KHR_materials_specular | fastgltf::Extensions::EXT_mesh_gpu_instancing |
                                             fastgltf::Extensions::EXT_meshopt_compression;
 
-inline auto GetUniqueName(const std::string &baseName) -> std::string {
-  auto countIter = NameDuplicateCount.find(baseName);
-  uint16_t count = 0;
-  if (countIter != NameDuplicateCount.end()) {
-    count = countIter->second + 1;
-    countIter->second = count;
-  } else {
-    NameDuplicateCount[baseName] = 0;
-  }
-
-  if (count == 0) {
-    return baseName;
-  }
-
-  return baseName + "_" + std::to_string(count);
-}
-
-inline auto GetUniqueName(const char *baseName) -> std::string { return GetUniqueName(std::string(baseName)); }
+inline auto GetUniqueName(const char *baseName) -> std::string { return Engine::GetUniqueName(std::string(baseName)); }
 
 struct MeshLoadInfo {
   std::vector<VertexData> Vertices;

@@ -37,7 +37,6 @@ auto LuaEnvironment::GetSkyboxTexture(lua_State *state) -> int {
 
 auto LuaEnvironment::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-  const char *name = luaL_checkstring(state, 2);
 
   auto texture = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Graphics::Texture>(state, 3));
 
@@ -49,7 +48,7 @@ auto LuaEnvironment::Create(lua_State *state) -> int {
   auto environmentEntity = scene->world.entity();
   environmentEntity.set<Environment>(newEnvironment);
   environmentEntity.add<Userdata>();
-  environmentEntity.set<DisplayName>({name});
+  environmentEntity.set<DisplayName>({luaL_optstring(state, 2, "Environment")});
 
   auto environment = Ref<LuaEnvironment>::Make(environmentEntity);
 

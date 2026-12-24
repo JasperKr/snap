@@ -14,8 +14,6 @@ function DisableFullscreen()
   threadToMainEvents:push({ "window", "setFullscreen", snap.internal.fullscreen })
 end
 
-require("registerBindings");
-
 local ffi = require("ffi")
 local buffer = require("string.buffer")
 
@@ -27,7 +25,14 @@ local viewport = { offset = vec2(), size = vec2() }
 snap.internal = {
   fullscreen = false,
   mouseOverViewport = false,
+  openAddEntityPopup = false,
 }
+
+function snap.editor.openAddEntityMenu()
+  snap.internal.openAddEntityPopup = true
+end
+
+require("registerBindings");
 
 -- scene:newCamera(name, verticalFOV, width, height, near, far)
 local camera = scene:newCamera("main camera", 90, 1, 1, 0.01, 1000, { postprocessing = true, primitives = true })
@@ -101,6 +106,35 @@ local function draw(delta)
     viewport.size.y = windowSize.y
   end
   ImGui.End()
+
+  if snap.internal.openAddEntityPopup then
+    ImGui.OpenPopup_Str("Add entity");
+    snap.internal.openAddEntityPopup = false;
+  end
+
+  if ImGui.BeginPopup("Add entity") then
+    if ImGui.BeginMenu("Volume##selectVolumeAddType") then
+      if ImGui.MenuItem_Bool("Box") then
+        local data = scene:newVolume("Volume")
+        snap.editor:selectObjects(data)
+
+        ImGui.CloseCurrentPopup()
+      end
+      ImGui.EndMenu()
+    end
+
+    if ImGui.BeginMenu("SDF##create") then
+      if ImGui.MenuItem_Bool("Sphere") then
+        local data = scene:newSphereSDF("Sphere SDF", 1)
+        snap.editor:selectObjects(data)
+
+        ImGui.CloseCurrentPopup()
+      end
+      ImGui.EndMenu()
+    end
+
+    ImGui.EndPopup();
+  end
 
   flags = bit.bor(ImGui.ImGuiWindowFlags_NoScrollbar, ImGui.ImGuiWindowFlags_NoScrollWithMouse,
     ImGui.ImGuiWindowFlags_NoTitleBar)

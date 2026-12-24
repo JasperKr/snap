@@ -67,15 +67,15 @@ auto DirectionalLight::Write(std::span<uint8_t> buffer, flecs::entity lightEntit
 // or: scene:createDirectionalLight(name, {qx, qy, qz, qw}, {r, g, b}, intensity)
 auto LuaDirectionalLight::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-  const char *name = luaL_checkstring(state, 2);
 
   auto entity = scene->world.entity();
+
   entity.add<DirectionalLight>();
   entity.add<Light>();
   entity.add<Transform>();
   entity.add<Userdata>();
   entity.add<Frustum>();
-  entity.set<DisplayName>({name});
+  entity.set<DisplayName>({luaL_optstring(state, 2, "Directional light")});
 
   bool tableSyntax = false;
   if (lua_istable(state, 3)) {

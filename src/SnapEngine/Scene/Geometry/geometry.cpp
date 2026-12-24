@@ -1,9 +1,11 @@
 #include "geometry.hpp"
 #include "Graphics/mesh.hpp"
 #include "Modules/object.hpp"
+#include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Wrap/wrap.hpp"
+#include "identifier.hpp"
 #include "renderer.hpp"
 #include <imgui.h>
 
@@ -13,13 +15,12 @@ auto Geometry::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
 
 auto LuaGeometry::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-  const char *name = luaL_checkstring(state, 2);
 
   auto mesh = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Graphics::Mesh>(state, 3));
 
   auto &renderer = Renderer::RendererInstance;
 
-  auto entity = scene->world.entity(name);
+  auto entity = scene->world.entity();
   uint32_t transformIndex = LUA_CK_RES(renderer.TransformAllocator.Allocate());
   uint32_t meshIndex = LUA_CK_RES(renderer.MeshAllocator.Allocate());
 
@@ -28,6 +29,7 @@ auto LuaGeometry::Create(lua_State *state) -> int {
       .meshIndex = static_cast<uint32_t>(meshIndex / renderer.MeshAllocator.itemSize),
   });
   entity.add<Transform>();
+  entity.set<DisplayName>({luaL_optstring(state, 2, "Geometry")});
 
   auto luaGeometry = LuaGeometry::FromEntity(entity);
   ::LuaWrap::PushObject(state, LuaGeometry::GetType(), luaGeometry.get());

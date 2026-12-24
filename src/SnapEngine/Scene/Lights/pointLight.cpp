@@ -1,6 +1,7 @@
 #include "pointLight.hpp"
 #include "Modules/object.hpp"
 #include "Scene/Lights/light.hpp"
+#include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -48,13 +49,13 @@ auto PointLight::Write(std::span<uint8_t> buffer, flecs::entity lightEntity) con
 
 auto LuaPointLight::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-  const char *name = luaL_checkstring(state, 2);
 
-  auto entity = scene->world.entity(name);
+  auto entity = scene->world.entity();
   entity.add<PointLight>();
   entity.add<Light>();
   entity.add<Transform>();
   entity.add<Userdata>();
+  entity.set<DisplayName>({luaL_optstring(state, 2, "Point light")});
 
   auto luaPointLight = Ref<LuaPointLight>::Make(entity);
   ::LuaWrap::PushObject(state, LuaPointLight::GetType(), luaPointLight.get());

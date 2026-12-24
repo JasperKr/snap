@@ -1,9 +1,11 @@
 #include "shape.hpp"
 #include "Scene/Geometry/boundingBox.hpp"
 #include "Scene/Geometry/levelOfDetail.hpp"
+#include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Wrap/wrap.hpp"
+#include "identifier.hpp"
 #include <lua.hpp>
 
 namespace Engine {
@@ -33,7 +35,7 @@ auto LuaShape::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
   const char *name = luaL_checkstring(state, 2);
 
-  auto shapeEntity = scene->world.entity(name);
+  auto shapeEntity = scene->world.entity();
 
   luaL_checktype(state, 3, LUA_TTABLE);
   int lodCount = static_cast<int>(lua_objlen(state, 3));
@@ -56,6 +58,7 @@ auto LuaShape::Create(lua_State *state) -> int {
     }
   });
 
+  shapeEntity.set<DisplayName>({name});
   shapeEntity.add<Shape>();
   shapeEntity.set<BoundingBox>(boundingBox);
   shapeEntity.add<Transform>();

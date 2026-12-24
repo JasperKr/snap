@@ -3,11 +3,13 @@
 #include "Modules/Math/vector.hpp"
 #include "Modules/object.hpp"
 #include "Scene/Geometry/shape.hpp"
+#include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
+#include "identifier.hpp"
 #include <lua.hpp>
 
 namespace Engine {
@@ -17,11 +19,11 @@ namespace Engine {
 auto LuaModel::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
 
-  const char *name = luaL_checkstring(state, 2);
-  auto entity = scene->world.entity(name);
+  auto entity = scene->world.entity();
 
   entity.add<Model>();
   entity.add<Userdata>();
+  entity.set<DisplayName>({luaL_optstring(state, 2, "Model")});
 
   Math::Vec3 position{0.0F, 0.0F, 0.0F};
   // Position table

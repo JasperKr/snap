@@ -1,5 +1,6 @@
 #include "sphereLight.hpp"
 #include "Modules/object.hpp"
+#include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -53,13 +54,13 @@ auto SphereLight::Write(std::span<uint8_t> buffer, flecs::entity lightEntity) co
 
 auto LuaSphereLight::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-  const char *name = luaL_checkstring(state, 2);
 
-  auto entity = scene->world.entity(name);
+  auto entity = scene->world.entity();
   entity.add<SphereLight>();
   entity.add<Light>();
   entity.add<Transform>();
   entity.add<Userdata>();
+  entity.set<DisplayName>({luaL_optstring(state, 2, "Sphere light")});
 
   auto luaSphereLight = Ref<LuaSphereLight>::Make(entity);
   ::LuaWrap::PushObject(state, LuaSphereLight::GetType(), luaSphereLight.get());

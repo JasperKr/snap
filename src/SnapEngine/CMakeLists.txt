@@ -51,6 +51,8 @@ add_library(SnapEngine
   Scene/Geometry/Shapes/heightFieldShape.cpp
   Scene/Geometry/Shapes/sphereShape.cpp
 
+  Scene/Geometry/Sdf/sdfSphere.cpp
+
   Scene/Lights/light.cpp
   Scene/Lights/directionalLight.cpp
   Scene/Lights/pointLight.cpp

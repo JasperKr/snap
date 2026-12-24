@@ -2,6 +2,7 @@
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Scene/Lights/light.hpp"
+#include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -53,13 +54,13 @@ auto RectangleLight::Write(std::span<uint8_t> buffer, flecs::entity lightEntity)
 
 auto LuaRectangleLight::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-  const char *name = luaL_checkstring(state, 2);
 
-  auto entity = scene->world.entity(name);
+  auto entity = scene->world.entity();
   entity.add<RectangleLight>();
   entity.add<Light>();
   entity.add<Transform>();
   entity.add<Userdata>();
+  entity.set<DisplayName>({luaL_optstring(state, 2, "Rectangle light")});
 
   auto luaRectangleLight = Ref<LuaRectangleLight>::Make(entity);
   ::LuaWrap::PushObject(state, LuaRectangleLight::GetType(), luaRectangleLight.get());

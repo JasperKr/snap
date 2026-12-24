@@ -1,5 +1,6 @@
 #include "spotLight.hpp"
 #include "Modules/object.hpp"
+#include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -57,13 +58,13 @@ auto SpotLight::Write(std::span<uint8_t> buffer, flecs::entity lightEntity) cons
 
 auto LuaSpotLight::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-  const char *name = luaL_checkstring(state, 2);
 
-  auto entity = scene->world.entity(name);
+  auto entity = scene->world.entity();
   entity.add<SpotLight>();
   entity.add<Light>();
   entity.add<Transform>();
   entity.add<Userdata>();
+  entity.set<DisplayName>({luaL_optstring(state, 2, "Spot light")});
 
   auto luaSpotLight = Ref<LuaSpotLight>::Make(entity);
   ::LuaWrap::PushObject(state, LuaSpotLight::GetType(), luaSpotLight.get());
