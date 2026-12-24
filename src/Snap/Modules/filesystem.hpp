@@ -59,6 +59,9 @@ namespace Path {
 // Returns the filename from a path
 // /path/to/file.txt -> file.txt
 auto Filename(const std::string &path) -> std::string;
+// Returns the filename without the extension
+// /path/to/file.txt -> file
+auto FilenameNoExt(const std::string &path) -> std::string;
 // Returns the extension of the file
 // file.txt -> txt
 auto Extension(const std::string &path) -> std::string;

@@ -17,7 +17,7 @@
 #include "Scene/Geometry/bounds.hpp"
 #include "Scene/Geometry/geometry.hpp"
 #include "Scene/Geometry/levelOfDetail.hpp"
-#include "Scene/node.hpp"
+#include "Scene/displayName.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
 #include "identifier.hpp"
@@ -1153,8 +1153,8 @@ LoadNode(flecs::world *world, Graphics::GraphicsContext &context, const fastgltf
   }
 
   if (isNode) {
-    auto node = world->entity(GetUniqueName(gltfNode.name.c_str()).c_str());
-    node.add<Engine::Node>();
+    auto node = world->entity();
+    node.set<Engine::DisplayName>({gltfNode.name.c_str()}); // NOLINT
     node.add<Engine::Transform>();
     node.add<Engine::Userdata>();
     node.set<Engine::Transform>(transform);
@@ -1305,6 +1305,13 @@ auto LoadGltfModel(Graphics::GraphicsContext &context, const std::string &path, 
   std::unordered_set<size_t> parentIndices;
   std::vector<std::pair<MeshVertexDataLoadInfo, MeshLoadInfo>> loadInfos;
 
+  auto root = world->entity();
+  root.set<Engine::DisplayName>({Path::FilenameNoExt(path)}); // NOLINT
+  root.add<Engine::Transform>();
+  root.add<Engine::Userdata>();
+  root.add<Engine::Transform>();
+  root.add<Engine::WorldBounds>();
+
   // loop through scenes
   for (const auto &glTFScene : asset->scenes) {
     for (const auto &nodeIndex : glTFScene.nodeIndices) {
@@ -1312,7 +1319,10 @@ auto LoadGltfModel(Graphics::GraphicsContext &context, const std::string &path, 
 
       parentIndices.emplace(nodeIndex);
 
-      CHECK_RES(LoadNode(world, context, asset.get(), view, gltfNode, parentIndices, loadInfos));
+      auto entities = CHECK_RES(LoadNode(world, context, asset.get(), view, gltfNode, parentIndices, loadInfos));
+      for (auto &entity : entities) {
+        entity.child_of(root);
+      }
     }
   }
 

@@ -25,6 +25,8 @@ SnapEngine.keybindings.addBinding({
 -- MARK: Editor camera
 
 SnapEngine.keybindings.addAction("move editor camera left", function()
+  if not snap.internal.mouseOverViewport then return end
+
   local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local leftX, leftY, leftZ = SnapEngine.editor.camera:getRight()
@@ -34,6 +36,8 @@ SnapEngine.keybindings.addAction("move editor camera left", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera right", function()
+  if not snap.internal.mouseOverViewport then return end
+
   local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local rightX, rightY, rightZ = SnapEngine.editor.camera:getRight()
@@ -42,6 +46,8 @@ SnapEngine.keybindings.addAction("move editor camera right", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera forward", function()
+  if not snap.internal.mouseOverViewport then return end
+
   local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local forwardX, forwardY, forwardZ = SnapEngine.editor.camera:getForward()
@@ -50,6 +56,8 @@ SnapEngine.keybindings.addAction("move editor camera forward", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera backward", function()
+  if not snap.internal.mouseOverViewport then return end
+
   local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local backX, backY, backZ = SnapEngine.editor.camera:getForward()
@@ -59,6 +67,8 @@ SnapEngine.keybindings.addAction("move editor camera backward", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera up", function()
+  if not snap.internal.mouseOverViewport then return end
+
   local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local upX, upY, upZ = SnapEngine.editor.camera:getUp()
@@ -67,6 +77,8 @@ SnapEngine.keybindings.addAction("move editor camera up", function()
 end)
 
 SnapEngine.keybindings.addAction("move editor camera down", function()
+  if not snap.internal.mouseOverViewport then return end
+
   local speed = snap.timer.getDelta() * SnapEngine.editor.cameraSpeed
 
   local downX, downY, downZ = SnapEngine.editor.camera:getUp()

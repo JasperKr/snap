@@ -223,34 +223,26 @@ local isDown = {}
 function snap.mousepressed(x, y, button)
   isDown[button] = true
 
-  if not GetWantCaptureMouse() or snap.internal.mouseOverViewport then
-    SnapEngine.keybindings.pressed(button)
-  end
+  SnapEngine.keybindings.pressed(button)
 end
 
 function snap.mousereleased(x, y, button)
   isDown[button] = false
 
-  if not GetWantCaptureMouse() or snap.internal.mouseOverViewport then
-    SnapEngine.keybindings.released(button)
-  end
+  SnapEngine.keybindings.released(button)
 end
 
 function snap.keypressed(key, scancode, isrepeat)
   isDown[key] = true
   if isrepeat then return end
 
-  if not GetWantCaptureKeyboard() or snap.internal.mouseOverViewport then
-    SnapEngine.keybindings.pressed(key)
-  end
+  SnapEngine.keybindings.pressed(key)
 end
 
 function snap.keyreleased(key)
   isDown[key] = false
 
-  if not GetWantCaptureKeyboard() or snap.internal.mouseOverViewport then
-    SnapEngine.keybindings.released(key)
-  end
+  SnapEngine.keybindings.released(key)
 end
 
 function snap.mousemoved(x, y, dx, dy)
@@ -258,7 +250,7 @@ function snap.mousemoved(x, y, dx, dy)
     return
   end
 
-  if not GetWantCaptureMouse() or snap.internal.mouseOverViewport or snap.internal.fullscreen then
+  if snap.internal.mouseOverViewport or snap.internal.fullscreen then
     local userdata = camera:getUserdata()
 
     if not userdata then

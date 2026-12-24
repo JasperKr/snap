@@ -460,6 +460,19 @@ auto Filename(const std::string &path) -> std::string {
   return path.substr(slashPos + 1);
 }
 
+// Returns the filename without the extension
+// /path/to/file.txt -> file
+auto FilenameNoExt(const std::string &path) -> std::string {
+  auto withExt = Filename(path);
+
+  size_t dotPos = withExt.find_last_of('.');
+  if (dotPos == std::string::npos) {
+    return withExt;
+  }
+
+  return withExt.substr(0, dotPos);
+}
+
 // Returns the directory from a path
 // /path/to/file.txt -> /path/to/
 auto Directory(const std::string &path) -> std::string {

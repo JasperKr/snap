@@ -50,7 +50,6 @@
 #include "Scene/camera.hpp"
 #include "Scene/environment.hpp"
 #include "Scene/frustum.hpp"
-#include "Scene/node.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/volume.hpp"
 #include "Wrap/wrap.hpp"
@@ -528,7 +527,6 @@ Scene::Scene(std::string name) : name(std::move(name)) {
   AddGuiMethod<Renderer::Material>(&Renderer::Material::DrawGUI, true);
   AddGuiMethod<LocalBounds>(&LocalBounds::DrawGUI);
   AddGuiMethod<WorldBounds>(&WorldBounds::DrawGUI);
-  AddGuiMethod<Node>(&Node::DrawGUI);
   AddGuiMethod<Light>(&Light::DrawGUI, true);
 
   AddGuiMethod<Model>(&Model::DrawGUI);
