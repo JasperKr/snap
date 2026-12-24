@@ -4,7 +4,6 @@
 #include "Renderer/lightProbe.hpp"
 #include "Scene/Geometry/Sdf/sdfSphere.hpp"
 #include "Scene/Geometry/boundingBox.hpp"
-#include "Scene/Geometry/levelOfDetail.hpp"
 #include "Scene/Geometry/model.hpp"
 #include "Scene/Geometry/shape.hpp"
 #include "Scene/Lights/directionalLight.hpp"
@@ -58,7 +57,6 @@ auto luaopen_scene(lua_State *state) -> int {
   LuaWrap::RegisterLuaType(state, ::Engine::GetModelClass());
   LuaWrap::RegisterLuaType(state, ::Engine::GetShapeClass());
   LuaWrap::RegisterLuaType(state, ::Engine::GetSDFSphereClass());
-  LuaWrap::RegisterLuaType(state, ::Engine::LevelOfDetailClass);
   LuaWrap::RegisterLuaType(state, ::Engine::BoundingBoxClass);
 
   LuaWrap::RegisterLuaType(state, ::Engine::DirectionalLightClass);

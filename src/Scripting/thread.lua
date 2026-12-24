@@ -130,6 +130,30 @@ local function draw(delta)
 
         ImGui.CloseCurrentPopup()
       end
+      if ImGui.MenuItem_Bool("Box") then
+        local data = scene:newBoxSDF("Box SDF", 1, 1, 1)
+        snap.editor:selectObjects(data)
+
+        ImGui.CloseCurrentPopup()
+      end
+      if ImGui.MenuItem_Bool("Capsule") then
+        local data = scene:newCapsuleSDF("Capsule SDF", 0.25, 1)
+        snap.editor:selectObjects(data)
+
+        ImGui.CloseCurrentPopup()
+      end
+      if ImGui.MenuItem_Bool("Cylinder") then
+        local data = scene:newCylinderSDF("Cylinder SDF", 0.25, 1)
+        snap.editor:selectObjects(data)
+
+        ImGui.CloseCurrentPopup()
+      end
+      if ImGui.MenuItem_Bool("Cone") then
+        local data = scene:newConeSDF("Cone SDF", math.pi / 2.0, 1)
+        snap.editor:selectObjects(data)
+
+        ImGui.CloseCurrentPopup()
+      end
       ImGui.EndMenu()
     end
 

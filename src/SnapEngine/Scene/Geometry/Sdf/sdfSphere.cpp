@@ -5,7 +5,6 @@
 #include "Scene/userdata.hpp"
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
-#include "identifier.hpp"
 #include <algorithm>
 #include <imgui.h>
 #include <lauxlib.h>
@@ -23,7 +22,7 @@ auto LuaSDFSphere::GetRadius(lua_State *state) -> int {
 
 auto LuaSDFSphere::SetRadius(lua_State *state) -> int {
   auto *shape = LUA_CK_RES(::LuaWrap::ComponentFromLua<SDFSphere>(state, 1));
-  shape->radius = std::max<float>(0.001, (float)luaL_checknumber(state, 1));
+  shape->radius = std::max<float>(0.001, (float)luaL_checknumber(state, 2));
 
   return 0;
 }
@@ -31,7 +30,6 @@ auto LuaSDFSphere::SetRadius(lua_State *state) -> int {
 // scene:createShape(name, lods)
 auto LuaSDFSphere::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-  const char *name = luaL_checkstring(state, 2);
   auto radius = static_cast<float>(luaL_checknumber(state, 3));
 
   auto shapeEntity = scene->world.entity();
@@ -48,7 +46,7 @@ auto LuaSDFSphere::Create(lua_State *state) -> int {
 }
 
 auto SDFSphere::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void {
-  if (ImGui::DragFloat("Radius", &radius)) {
+  if (ImGui::DragFloat("Radius", &radius, 0.1)) {
     for (const auto &other : entityList) {
       other.get_mut<SDFSphere>().radius = radius;
     }

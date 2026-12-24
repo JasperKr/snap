@@ -16,7 +16,6 @@
 #include "Scene/Geometry/boundingSphere.hpp"
 #include "Scene/Geometry/bounds.hpp"
 #include "Scene/Geometry/geometry.hpp"
-#include "Scene/Geometry/levelOfDetail.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -1187,7 +1186,6 @@ LoadNode(flecs::world *world, Graphics::GraphicsContext &context, const fastgltf
 
     for (const auto &primitive : gltfMesh.primitives) {
       auto lod = world->entity(GetUniqueName(gltfMesh.name.c_str()).c_str());
-      lod.add<Engine::LevelOfDetail>();
       lod.add<Engine::WorldBounds>();
       lod.add<Engine::Transform>();
       lod.add<Engine::LocalBounds>();

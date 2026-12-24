@@ -23,6 +23,10 @@
 #include "Renderer/lightProbe.hpp"
 #include "Renderer/rendertargetManager.hpp"
 #include "Renderer/shaderManager.hpp"
+#include "Scene/Geometry/Sdf/sdfBox.hpp"
+#include "Scene/Geometry/Sdf/sdfCapsule.hpp"
+#include "Scene/Geometry/Sdf/sdfCone.hpp"
+#include "Scene/Geometry/Sdf/sdfCylinder.hpp"
 #include "Scene/Geometry/Sdf/sdfSphere.hpp"
 #include "Scene/Geometry/Shapes/boxShape.hpp"
 #include "Scene/Geometry/Shapes/capsuleShape.hpp"
@@ -37,7 +41,6 @@
 #include "Scene/Geometry/boundingBox.hpp"
 #include "Scene/Geometry/bounds.hpp"
 #include "Scene/Geometry/geometry.hpp"
-#include "Scene/Geometry/levelOfDetail.hpp"
 #include "Scene/Geometry/model.hpp"
 #include "Scene/Geometry/rigidbody.hpp"
 #include "Scene/Geometry/shape.hpp"
@@ -48,7 +51,6 @@
 #include "Scene/Lights/sphereLight.hpp"
 #include "Scene/Lights/spotLight.hpp"
 #include "Scene/camera.hpp"
-#include "Scene/environment.hpp"
 #include "Scene/frustum.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/volume.hpp"
@@ -523,6 +525,7 @@ auto Scene::DrawTransparentModels(const GraphicsContext &context, Camera &camera
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 Scene::Scene(std::string name) : name(std::move(name)) {
   AddGuiMethod<Transform>(&Transform::DrawGUI, true);
+
   AddGuiMethod<Camera>(&Camera::DrawGUI, true);
   AddGuiMethod<Renderer::Material>(&Renderer::Material::DrawGUI, true);
   AddGuiMethod<LocalBounds>(&LocalBounds::DrawGUI);
@@ -531,7 +534,6 @@ Scene::Scene(std::string name) : name(std::move(name)) {
 
   AddGuiMethod<Model>(&Model::DrawGUI);
   AddGuiMethod<Shape>(&Shape::DrawGUI);
-  AddGuiMethod<LevelOfDetail>(&LevelOfDetail::DrawGUI);
   AddGuiMethod<Geometry>(&Geometry::DrawGUI);
   AddGuiMethod<Renderer::LightProbe>(&Renderer::LightProbe::DrawGUI, true);
   AddGuiMethod<Engine::Volume>(&Engine::Volume::DrawGUI, true);
@@ -548,6 +550,12 @@ Scene::Scene(std::string name) : name(std::move(name)) {
   AddGuiMethod<Engine::Physics::CapsuleShape>(&Engine::Physics::CapsuleShape::DrawGUI, true);
   AddGuiMethod<Engine::Physics::HeightFieldShape>(&Engine::Physics::HeightFieldShape::DrawGUI, true);
   AddGuiMethod<Engine::Physics::SphereShape>(&Engine::Physics::SphereShape::DrawGUI, true);
+
+  AddGuiMethod<Engine::SDFSphere>(&Engine::SDFSphere::DrawGUI, true);
+  AddGuiMethod<Engine::SDFBox>(&Engine::SDFBox::DrawGUI, true);
+  AddGuiMethod<Engine::SDFCapsule>(&Engine::SDFCapsule::DrawGUI, true);
+  AddGuiMethod<Engine::SDFCylinder>(&Engine::SDFCylinder::DrawGUI, true);
+  AddGuiMethod<Engine::SDFCone>(&Engine::SDFCone::DrawGUI, true);
 
   PhysicsSystem.Init(Physics::MaxRigidbodies, 0UL, Physics::MaxBodyPairs, Physics::MaxContactConstraints, PhysicsBroadPhaseLayer, PhysicsObjectBroadphaseFilter,
                      PhysicsObjectObjectFilter);
@@ -813,24 +821,30 @@ auto LuaScene::SetEnvironment(lua_State *state) -> int {
 const ::LuaWrap::LuaClass SceneLuaClass{
     .Name = "Scene",
     .Type = Scene::GetType(),
-    .Methods = {{"drawUIElement", LuaScene::DrawUiElement},
-                {"update", LuaScene::Update},
-                {"updateDrawState", LuaScene::UpdateDrawState},
-                {"newModel", LuaModel::Create},
-                {"newShape", LuaShape::Create},
-                {"newLOD", LuaLevelOfDetail::Create},
-                {"newGeometry", LuaGeometry::Create},
-                {"newDirectionalLight", LuaDirectionalLight::Create},
-                {"newPointLight", LuaPointLight::Create},
-                {"newSpotLight", LuaSpotLight::Create},
-                {"newRectangleLight", LuaRectangleLight::Create},
-                {"newSphereLight", LuaSphereLight::Create},
-                {"newCamera", LuaCamera::Create},
-                {"setEnvironment", LuaScene::SetEnvironment},
-                {"newEnvironment", LuaEnvironment::Create},
-                {"newLightProbe", Renderer::LuaLightProbe::Create},
-                {"newVolume", Engine::LuaVolume::Create},
-                {"newSphereSDF", Engine::LuaSDFSphere::Create}},
+    .Methods =
+        {
+            {"drawUIElement", LuaScene::DrawUiElement},
+            {"update", LuaScene::Update},
+            {"updateDrawState", LuaScene::UpdateDrawState},
+            {"newModel", LuaModel::Create},
+            {"newShape", LuaShape::Create},
+            {"newGeometry", LuaGeometry::Create},
+            {"newDirectionalLight", LuaDirectionalLight::Create},
+            {"newPointLight", LuaPointLight::Create},
+            {"newSpotLight", LuaSpotLight::Create},
+            {"newRectangleLight", LuaRectangleLight::Create},
+            {"newSphereLight", LuaSphereLight::Create},
+            {"newCamera", LuaCamera::Create},
+            {"setEnvironment", LuaScene::SetEnvironment},
+            {"newEnvironment", LuaEnvironment::Create},
+            {"newLightProbe", Renderer::LuaLightProbe::Create},
+            {"newVolume", Engine::LuaVolume::Create},
+            {"newSphereSDF", Engine::LuaSDFSphere::Create},
+            {"newBoxSDF", Engine::LuaSDFBox::Create},
+            {"newCapsuleSDF", Engine::LuaSDFCapsule::Create},
+            {"newCylinderSDF", Engine::LuaSDFCylinder::Create},
+            {"newConeSDF", Engine::LuaSDFCone::Create},
+        },
     .Children = {},
 };
 

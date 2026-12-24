@@ -32,7 +32,6 @@ add_library(SnapEngine
   Scene/volume.cpp
 
   Scene/Geometry/shape.cpp
-  Scene/Geometry/levelOfDetail.cpp
   Scene/Geometry/boundingBox.cpp
   Scene/Geometry/boundingSphere.cpp
   Scene/Geometry/geometry.cpp
@@ -51,6 +50,10 @@ add_library(SnapEngine
   Scene/Geometry/Shapes/sphereShape.cpp
 
   Scene/Geometry/Sdf/sdfSphere.cpp
+  Scene/Geometry/Sdf/sdfBox.cpp
+  Scene/Geometry/Sdf/sdfCapsule.cpp
+  Scene/Geometry/Sdf/sdfCylinder.cpp
+  Scene/Geometry/Sdf/sdfCone.cpp
 
   Scene/Lights/light.cpp
   Scene/Lights/directionalLight.cpp

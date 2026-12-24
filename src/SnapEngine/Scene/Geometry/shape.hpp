@@ -24,8 +24,7 @@ struct LuaShape : LuaWrap::LuaECSObject {
   auto GetInstanceType() const -> const Type * override { return &shapeType; }
 
   static auto FromEntity(const flecs::entity &entity) -> Ref<LuaShape> { return Ref<LuaShape>::Make(entity); }
-
-  static auto GetLODs(lua_State *state) -> int;
+  static auto GetGeometries(lua_State *state) -> int;
 
   static auto Create(lua_State *state) -> int;
 };
@@ -36,7 +35,7 @@ inline auto GetShapeClass() -> ::LuaWrap::LuaClass {
           .Type = LuaShape::GetType(),
           .Methods =
               {
-                  {"getLODs", LuaShape::GetLODs},
+                  {"getGeometries", LuaShape::GetGeometries},
               },
           .Components = {
               DisplayNameComponent,
