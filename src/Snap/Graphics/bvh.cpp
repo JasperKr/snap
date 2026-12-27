@@ -12,6 +12,7 @@
 #include "Modules/object.hpp"
 #include <cstdint>
 #include <functional>
+#include <public/tracy/Tracy.hpp>
 #include <vector>
 #include <vulkan/vulkan_core.h>
 
@@ -92,6 +93,7 @@ auto DeInitializeBVHModule() -> void { BVHManagerInstance.DeInitialize(); }
 
 auto BLAS::Create(const GraphicsContext &context, BLASPool *pool, const Ref<Graphics::Buffer> &vertices, const Ref<Graphics::Buffer> &indices,
                   uint32_t vertexCount, uint32_t indexCount, uint32_t stride) -> Result<Ref<BLAS>> {
+  ZoneScoped;
   CHECK_NULL(pool);
 
   std::lock_guard<std::mutex> lock(BVHManager::ScratchBufferMutex);

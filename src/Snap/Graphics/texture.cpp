@@ -455,7 +455,7 @@ auto Texture::FromMemory(const GraphicsContext &context, const Image::Compressed
                                                .textureType = TextureType::DEFAULT,
                                            }));
 
-  size_t paddedSize = 0U;
+  // size_t paddedSize = 0U;
 
   int mipLevelCount = compressedData.GetMipmapCount();
 
@@ -465,43 +465,44 @@ auto Texture::FromMemory(const GraphicsContext &context, const Image::Compressed
 
   auto blockSize = Graphics::Format::GetSize(compressedData.GetFormat());
 
-  for (int mip = 0; mip < mipLevelCount; ++mip) {
-    auto size = Image::GetDimensions(compressedData.GetDimensions(), mip);
-    auto blocksX = (size.width + 3) / 4;
-    auto blocksY = (size.height + 3) / 4;
-    size_t levelSize = static_cast<size_t>(blocksX) * blocksY * blockSize;
+  // for (int mip = 0; mip < mipLevelCount; ++mip) {
+  //   auto size = Image::GetDimensions(compressedData.GetDimensions(), mip);
+  //   auto blocksX = (size.width + 3) / 4;
+  //   auto blocksY = (size.height + 3) / 4;
+  //   size_t levelSize = static_cast<size_t>(blocksX) * blocksY * blockSize;
 
-    // Align each mip level to the device's optimal buffer copy offset alignment
-    auto limits = GetCurrentGraphicsContext()->deviceProperties.limits.optimalBufferCopyOffsetAlignment;
+  //   // Align each mip level to the device's optimal buffer copy offset alignment
+  //   auto limits = GetCurrentGraphicsContext()->deviceProperties.limits.optimalBufferCopyOffsetAlignment;
 
-    paddedSize += Utils::AlignUp(levelSize, limits);
-  }
+  //   paddedSize += Utils::AlignUp(levelSize, limits);
+  // }
 
   // Create staging buffer
   BufferCreationInfo bufferCreationInfo = {};
-  bufferCreationInfo.size = paddedSize;
+  bufferCreationInfo.size = compressedData.GetSize();
   bufferCreationInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
   bufferCreationInfo.properties = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
   bufferCreationInfo.stagingBuffer = true;
   bufferCreationInfo.persistentMapping = false;
+  bufferCreationInfo.initialData = compressedData.GetSpan();
 
   bufferCreationInfo.debugName = "Texture Staging Buffer for SetPixels";
   auto buffer = CHECK_RES(Buffer::Create(context, bufferCreationInfo));
 
   size_t offset = 0;
 
-  for (int mip = 0; mip < mipLevelCount; ++mip) {
-    auto size = Image::GetDimensions(compressedData.GetDimensions(), mip);
-    auto blocksX = (size.width + 3) / 4;
-    auto blocksY = (size.height + 3) / 4;
-    size_t levelSize = static_cast<size_t>(blocksX) * blocksY * blockSize;
+  // for (int mip = 0; mip < mipLevelCount; ++mip) {
+  //   auto size = Image::GetDimensions(compressedData.GetDimensions(), mip);
+  //   auto blocksX = (size.width + 3) / 4;
+  //   auto blocksY = (size.height + 3) / 4;
+  //   size_t levelSize = static_cast<size_t>(blocksX) * blocksY * blockSize;
 
-    CHECK_ERR(buffer->SetData(context, compressedData.GetSpan().subspan(offset), offset, levelSize));
+  //   CHECK_ERR(buffer->SetData(context, compressedData.GetSpan().subspan(offset), offset, levelSize));
 
-    auto limits = GetCurrentGraphicsContext()->deviceProperties.limits.optimalBufferCopyOffsetAlignment;
+  //   auto limits = GetCurrentGraphicsContext()->deviceProperties.limits.optimalBufferCopyOffsetAlignment;
 
-    offset += Utils::AlignUp(levelSize, limits);
-  }
+  //   offset += Utils::AlignUp(levelSize, limits);
+  // }
 
   std::vector<VkBufferImageCopy> copyRegions;
   copyRegions.reserve(mipLevelCount);
@@ -811,12 +812,10 @@ inline auto WriteSimplifiedPixelData(const Ref<Texture> &texture, const Graphics
   bufferCreationInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
   bufferCreationInfo.properties = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
   bufferCreationInfo.stagingBuffer = true;
-
   bufferCreationInfo.debugName = "Texture Staging Buffer for SetPixels (Compressed Format)";
+  bufferCreationInfo.initialData = data;
 
   auto buffer = CHECK_RES(Buffer::Create(context, bufferCreationInfo));
-
-  CHECK_ERR(buffer->SetData(context, data, 0));
 
   VkBufferImageCopy region = {};
   region.bufferOffset = 0;
@@ -906,9 +905,7 @@ auto Texture::SetPixels(const GraphicsContext &context, const std::span<const ui
   bufferCreationInfo.properties = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
   bufferCreationInfo.stagingBuffer = true;
   bufferCreationInfo.persistentMapping = false;
-
   bufferCreationInfo.debugName = "Texture Staging Buffer for SetPixels";
-  auto buffer = CHECK_RES(Buffer::Create(context, bufferCreationInfo));
 
   std::vector<uint8_t> tempBuffer(uploadSize);
   auto formatSize = Format::GetSize(imageMemory->format);
@@ -935,7 +932,8 @@ auto Texture::SetPixels(const GraphicsContext &context, const std::span<const ui
     }
   }
 
-  CHECK_ERR(buffer->SetData(context, tempBuffer));
+  bufferCreationInfo.initialData = tempBuffer;
+  auto buffer = CHECK_RES(Buffer::Create(context, bufferCreationInfo));
 
   VkBufferImageCopy region = {};
   region.bufferOffset = 0;

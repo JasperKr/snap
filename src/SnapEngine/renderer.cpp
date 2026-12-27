@@ -319,10 +319,10 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
       .stagingBuffer = false,
       .persistentMapping = false,
       .debugName = "Progressive Multi-Jittered (0,2) Blue Noise Samples",
+      .initialData = samples,
   };
 
   PMJ02bnSamples = CHECK_RES(Graphics::Buffer::Create(context, info));
-  CHECK_ERR(PMJ02bnSamples->SetData(context, samples))
 
   CHECK_ERR(ShaderManager.Preload());
   BLASPool = {};

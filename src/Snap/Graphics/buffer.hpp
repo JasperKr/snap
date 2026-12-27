@@ -34,6 +34,7 @@ struct BufferCreationInfo {
   std::string debugName;
 
   VkDeviceSize minAlignment{};
+  std::span<const uint8_t> initialData;
 };
 
 const static Type LuaBufferReadbackType = Type("BufferReadback");

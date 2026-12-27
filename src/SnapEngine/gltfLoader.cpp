@@ -1074,6 +1074,7 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
       .stagingBuffer = true,
       .persistentMapping = false,
       .debugName = "Temporary mesh vertices",
+      .initialData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(info.Vertices.data()), info.Vertices.size() * sizeof(VertexData)), // NOLINT
   };
 
   auto iboCreateInfo = Graphics::BufferCreationInfo{
@@ -1084,13 +1085,11 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
       .stagingBuffer = true,
       .persistentMapping = false,
       .debugName = "Temporary mesh indices",
+      .initialData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(info.Indices.data()), info.Indices.size() * sizeof(uint32_t)), // NOLINT
   };
 
   auto temporaryVertexBuffer = CHECK_RES(Graphics::Buffer::Create(context, vboCreateInfo));
   auto temporaryIndexBuffer = CHECK_RES(Graphics::Buffer::Create(context, iboCreateInfo));
-
-  CHECK_ERR(temporaryVertexBuffer->SetData(context, std::span<VertexData>(info.Vertices)));
-  CHECK_ERR(temporaryIndexBuffer->SetData(context, std::span<uint32_t>(info.Indices)));
 
   auto blas = CHECK_RES(Graphics::BLAS::Create(context, Engine::Renderer::RendererInstance.GetBLASPool(), temporaryVertexBuffer, temporaryIndexBuffer,
                                                info.Vertices.size(), info.Indices.size(), sizeof(VertexData)));

@@ -29,6 +29,7 @@
 #include <imgui.h>
 #include <lauxlib.h>
 #include <lua.hpp>
+#include <public/tracy/Tracy.hpp>
 #include <variant>
 #include <vector>
 
@@ -36,7 +37,7 @@ namespace Engine {
 
 struct SDFEntry {
   Math::Matrix4x4 modelMatrix;
-  SDFMode mode = SDFMode::None;
+  SDFMode mode = SDFMode::Min;
   std::variant<SDFBox, SDFSphere, SDFCylinder, SDFCapsule, SDFCone> sdf;
   [[nodiscard]] auto Evaluate(const Math::Vec3 &position) const -> float {
     return std::visit([&position](const auto &current) -> float { return current.Evaluate(position); }, sdf);
@@ -51,6 +52,8 @@ auto PackToSigned10Bit(float value) -> uint32_t {
 }
 
 auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
+  ZoneScoped;
+
   std::vector<SDFEntry> entries;
   entries.reserve(entity.world().count<SDF>());
 
@@ -58,6 +61,8 @@ auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
   Matrix4x4 worldMatrix = entity.get<Transform>().GetWorldMatrix().InverseTranspose();
 
   entity.world().each([&](flecs::entity entity, const SDF &sdf, const Transform &transform, const LocalBounds &bounds) -> void {
+    ZoneScopedN("Create entries");
+
     if (!bounds.BoxBounds.CheckIntersection(checkBounds)) {
       return;
     }
@@ -84,14 +89,12 @@ auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
   }
 
   auto sample = [&](const Math::Vec3 &position) -> float {
-    Math::Vec3 worldPosition = Math::Vec3(worldMatrix * Math::Vec4(position, 1.0F));
-    Math::Vec3 localPosition = Math::Vec3(entries.at(0).modelMatrix * Math::Vec4(worldPosition, 1.0F));
-
+    Math::Vec3 localPosition = Math::Vec3(entries.at(0).modelMatrix * Math::Vec4(position, 1.0F));
     float distance = entries.at(0).Evaluate(localPosition);
 
     for (int i = 1; i < entries.size(); i++) {
       const auto &entry = entries.at(i);
-      Math::Vec3 localPosition = Math::Vec3(entry.modelMatrix * Math::Vec4(worldPosition, 1.0F));
+      Math::Vec3 localPosition = Math::Vec3(entry.modelMatrix * Math::Vec4(position, 1.0F));
       float thisDistance = entry.Evaluate(localPosition);
 
       switch (entry.mode) {
@@ -112,7 +115,7 @@ auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
     return distance;
   };
 
-  auto mesh = DualContouring::isosurface(sample, IsoLevel, {-Size, Size}, Math::Uvec3(Resolution));
+  auto mesh = DualContouring::isosurface(sample, IsoLevel, {checkBounds.Min, checkBounds.Max}, Math::Uvec3(Resolution));
 
   if (entity.has<Geometry>()) {
     entity.get<Geometry>().Destroy();
@@ -130,21 +133,25 @@ auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
   std::vector<Renderer::VertexData> vertices;
   vertices.reserve(mesh.points.size());
 
-  for (const auto &vertex : mesh.points) {
-    float right = sample(vertex + Vec3{0.001F, 0.0F, 0.0F}) - sample(vertex - Vec3{0.001F, 0.0F, 0.0F});
-    float upward = sample(vertex + Vec3{0.0F, 0.001F, 0.0F}) - sample(vertex - Vec3{0.0F, 0.001F, 0.0F});
-    float forward = sample(vertex + Vec3{0.0F, 0.0F, 0.001F}) - sample(vertex - Vec3{0.0F, 0.0F, 0.001F});
+  {
+    ZoneScopedN("Vertex conversion + Normals");
 
-    Vec3 normal = Vec3{right, upward, forward}.Normalize();
-    Vec3 tangent = normal.GetTangent();
+    for (const auto &vertex : mesh.points) {
+      float right = sample(vertex + Vec3{0.001F, 0.0F, 0.0F}) - sample(vertex - Vec3{0.001F, 0.0F, 0.0F});
+      float upward = sample(vertex + Vec3{0.0F, 0.001F, 0.0F}) - sample(vertex - Vec3{0.0F, 0.001F, 0.0F});
+      float forward = sample(vertex + Vec3{0.0F, 0.0F, 0.001F}) - sample(vertex - Vec3{0.0F, 0.0F, 0.001F});
 
-    vertices.emplace_back(Renderer::VertexData{
-        .position = {vertex.x, vertex.y, vertex.z},
-        .normal = (PackToSigned10Bit(normal.x)) | (PackToSigned10Bit(normal.y) << 10U) | (PackToSigned10Bit(normal.z) << 20U),
-        .texcoord = {0U, 0U},
-        .tangent = (PackToSigned10Bit(tangent.x)) | (PackToSigned10Bit(tangent.y) << 10U) | (PackToSigned10Bit(tangent.z) << 20U),
-        .color = 0xFFFFFFFFU,
-    });
+      Vec3 normal = Vec3{right, upward, forward}.Normalize();
+      Vec3 tangent = normal.GetTangent();
+
+      vertices.emplace_back(Renderer::VertexData{
+          .position = {vertex.x, vertex.y, vertex.z},
+          .normal = (PackToSigned10Bit(normal.x)) | (PackToSigned10Bit(normal.y) << 10U) | (PackToSigned10Bit(normal.z) << 20U),
+          .texcoord = {0U, 0U},
+          .tangent = (PackToSigned10Bit(tangent.x)) | (PackToSigned10Bit(tangent.y) << 10U) | (PackToSigned10Bit(tangent.z) << 20U),
+          .color = 0xFFFFFFFFU,
+      });
+    }
   }
 
   const auto &context = *Graphics::GetCurrentGraphicsContext();
@@ -168,6 +175,7 @@ auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
       .stagingBuffer = true,
       .persistentMapping = false,
       .debugName = "Temporary mesh vertices",
+      .initialData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(vertices.data()), vertices.size() * sizeof(Renderer::VertexData)), // NOLINT
   };
 
   auto iboCreateInfo = Graphics::BufferCreationInfo{
@@ -178,13 +186,11 @@ auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
       .stagingBuffer = true,
       .persistentMapping = false,
       .debugName = "Temporary mesh indices",
+      .initialData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(mesh.indices.data()), mesh.indices.size() * sizeof(uint32_t)), // NOLINT
   };
 
   auto temporaryVertexBuffer = CHECK_RES(Graphics::Buffer::Create(context, vboCreateInfo));
   auto temporaryIndexBuffer = CHECK_RES(Graphics::Buffer::Create(context, iboCreateInfo));
-
-  CHECK_ERR(temporaryVertexBuffer->SetData(context, std::span<Renderer::VertexData>(vertices)));
-  CHECK_ERR(temporaryIndexBuffer->SetData(context, std::span<uint32_t>(mesh.indices)));
 
   auto blas = CHECK_RES(Graphics::BLAS::Create(context, Engine::Renderer::RendererInstance.GetBLASPool(), temporaryVertexBuffer, temporaryIndexBuffer,
                                                vertices.size(), mesh.indices.size(), sizeof(Renderer::VertexData)));

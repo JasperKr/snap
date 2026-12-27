@@ -35,9 +35,8 @@ auto LightprobePrefilterManager::Initialize( // NOLINT
                                                       .usage = static_cast<uint32_t>(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT),
                                                       .properties = static_cast<uint32_t>(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
                                                       .debugName = "Prefiltered Radiance Coefficients Buffer",
+                                                      .initialData = PrefilteredRadianceCoeffs,
                                                   }));
-
-  CHECK_ERR(PrefilteredRadianceCoeffsBuffer->SetData(context, PrefilteredRadianceCoeffs));
 
   SceneCubemap = CHECK_RES(Graphics::Texture::Create(
       context, {

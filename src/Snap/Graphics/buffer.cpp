@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <public/tracy/Tracy.hpp>
 #include <span>
@@ -260,11 +261,13 @@ auto Buffer::Create(const GraphicsContext &context, const BufferCreationInfo &in
   if (info.size == VK_WHOLE_SIZE) {
     return Error::Unexpected("Cannot create buffer with size VK_WHOLE_SIZE.");
   }
+  if (info.size < info.initialData.size()) {
+    return Error::Unexpected("Invalid initial data size.");
+  }
 
   auto buffer = Ref<Buffer>::Make();
 
   buffer->debugName = info.debugName;
-
   buffer->isStagingBuffer = info.stagingBuffer;
   buffer->persistentMapping = info.persistentMapping;
 
@@ -275,14 +278,14 @@ auto Buffer::Create(const GraphicsContext &context, const BufferCreationInfo &in
   bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
   VmaAllocationCreateInfo allocInfo = {};
-  allocInfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
-
-  if (info.stagingBuffer || info.persistentMapping) {
-    allocInfo.usage = VMA_MEMORY_USAGE_CPU_TO_GPU;
-  }
+  allocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
   allocInfo.requiredFlags = info.properties;
-  allocInfo.flags = 0;
+
+  if (!info.initialData.empty() || info.persistentMapping || info.stagingBuffer) {
+    allocInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+  }
+
   allocInfo.minAlignment = info.minAlignment;
 
   {
@@ -320,6 +323,12 @@ auto Buffer::Create(const GraphicsContext &context, const BufferCreationInfo &in
     std::lock_guard<std::mutex> lock(Graphics::GraphicsContext::mutexes.vmaAllocator);
 
     CHECK_NEW_ERR(vmaMapMemory(context.vmaAllocator, buffer->memory, &buffer->mappedData));
+  }
+
+  if (!info.initialData.empty()) {
+    CHECK_ERR(buffer->MapMemory(context));
+    memcpy(buffer->mappedData, info.initialData.data(), info.initialData.size());
+    buffer->UnmapMemory(context);
   }
 
   PrintDebug("Buffer size in bytes: {}", buffer->size);

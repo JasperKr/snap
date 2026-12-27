@@ -30,6 +30,7 @@ SOFTWARE.
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <public/tracy/Tracy.hpp>
 #include <vector>
 
 namespace DualContouring {
@@ -90,6 +91,8 @@ auto computeCell(const Math::Vec3 &origin, const std::array<Math::Vec3, 3> &dirs
 
 auto addPoints(TriangleMesh &mesh, const std::vector<float> &values, const Math::Vec3 &corner, const Math::Vec3 &delta, const Math::Uvec3 &resolution)
     -> std::vector<uint32_t> {
+  ZoneScoped;
+
   std::vector<uint32_t> cells;
 
   auto size = resolution.x * resolution.y * resolution.z;
@@ -134,6 +137,8 @@ auto addPoints(TriangleMesh &mesh, const std::vector<float> &values, const Math:
 }
 
 void addQuads(TriangleMesh &mesh, const std::vector<float> &values, const std::vector<uint32_t> &cells, const Math::Uvec3 &resolution) {
+  ZoneScoped;
+
   static constexpr std::array<uint32_t, 3> _c1 = {1, 2, 0};
   static constexpr std::array<uint32_t, 3> _c2 = {2, 0, 1};
 
@@ -184,6 +189,7 @@ void addQuads(TriangleMesh &mesh, const std::vector<float> &values, const std::v
 
 auto isosurface(const std::function<float(const Math::Vec3 &)> &func, float isolevel, const std::array<Math::Vec3, 2> &bounding_box,
                 const Math::Uvec3 &resolution) -> TriangleMesh {
+  ZoneScoped;
   auto axis = bounding_box[1] - bounding_box[0];
   Math::Vec3 delta(axis[0] / float(resolution.x), axis[1] / float(resolution.y), axis[2] / float(resolution.z));
 

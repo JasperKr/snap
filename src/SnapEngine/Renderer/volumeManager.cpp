@@ -18,16 +18,6 @@ namespace Engine::Renderer {
 auto VolumeManager::Initialize(const Graphics::GraphicsContext &context) -> Error {
   VolumeTLAS = CHECK_RES(Graphics::TLAS::Create(context, "Volumes TLAS"));
 
-  CubeBuffer = CHECK_RES(Graphics::Buffer::Create(context, {
-                                                               .size = sizeof(VkAabbPositionsKHR),
-                                                               .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT |
-                                                                        VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
-                                                               .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                                                               .stagingBuffer = false,
-                                                               .persistentMapping = false,
-                                                               .debugName = "Volume cube bounds",
-                                                           }));
-
   auto data = VkAabbPositionsKHR{
       .minX = -0.5,
       .minY = -0.5,
@@ -37,9 +27,17 @@ auto VolumeManager::Initialize(const Graphics::GraphicsContext &context) -> Erro
       .maxZ = 0.5,
   };
 
-  auto span = std::span<VkAabbPositionsKHR>(&data, 1);
-
-  CHECK_ERR(CubeBuffer->SetData(context, span));
+  CubeBuffer =
+      CHECK_RES(Graphics::Buffer::Create(context, {
+                                                      .size = sizeof(VkAabbPositionsKHR),
+                                                      .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT |
+                                                               VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
+                                                      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                      .stagingBuffer = false,
+                                                      .persistentMapping = false,
+                                                      .debugName = "Volume cube bounds",
+                                                      .initialData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(&data), sizeof(VkAabbPositionsKHR)),
+                                                  }));
 
   InstanceBLAS = CHECK_RES(Graphics::BLAS::Create(context, RendererInstance.GetBLASPool(), CubeBuffer, 1));
   VolumeInstanceData = CHECK_RES(Graphics::Buffer::Create(context, {
