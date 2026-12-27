@@ -9,7 +9,7 @@
 #include "Wrap/Helpers/lua_enum.hpp"
 #include "Wrap/wrap.hpp"
 #include <lauxlib.h>
-#include <lua.h>
+
 #include <lua.hpp>
 #include <string>
 

@@ -23,11 +23,13 @@
 #include "Renderer/lightProbe.hpp"
 #include "Renderer/rendertargetManager.hpp"
 #include "Renderer/shaderManager.hpp"
+#include "Scene/Geometry/Sdf/sdf.hpp"
 #include "Scene/Geometry/Sdf/sdfBox.hpp"
 #include "Scene/Geometry/Sdf/sdfCapsule.hpp"
 #include "Scene/Geometry/Sdf/sdfCone.hpp"
 #include "Scene/Geometry/Sdf/sdfCylinder.hpp"
 #include "Scene/Geometry/Sdf/sdfSphere.hpp"
+#include "Scene/Geometry/Sdf/sdfVisualiser.hpp"
 #include "Scene/Geometry/Shapes/boxShape.hpp"
 #include "Scene/Geometry/Shapes/capsuleShape.hpp"
 #include "Scene/Geometry/Shapes/convexHullShape.hpp"
@@ -124,7 +126,6 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
 
   size_t count = world.count<Geometry>();
   uint32_t lodTreeUpperBound = 0;
-  world.each<Geometry>([&lodTreeUpperBound](const Geometry &geometry) -> void { lodTreeUpperBound = std::max(geometry.lodBvhDepth, lodTreeUpperBound); });
 
   struct ModelTransformData {
     ModelTransformData() = default;
@@ -147,8 +148,11 @@ auto Scene::PrepareDrawLists(const GraphicsContext &context, const Frustum &frus
   uint32_t max = 0;
 
   world.each<Geometry>([&](flecs::entity entity, const Geometry &geometry) -> void {
+    lodTreeUpperBound = std::max(geometry.lodBvhDepth, lodTreeUpperBound);
+
     offset = std::min(offset, geometry.transformIndex);
     max = std::max(max, geometry.transformIndex + 1);
+
     modelTransforms.at(geometry.transformIndex) = ModelTransformData(entity.get_mut<Transform>());
     meshIndices.emplace_back(geometry.meshIndex);
   });
@@ -556,6 +560,8 @@ Scene::Scene(std::string name) : name(std::move(name)) {
   AddGuiMethod<Engine::SDFCapsule>(&Engine::SDFCapsule::DrawGUI, true);
   AddGuiMethod<Engine::SDFCylinder>(&Engine::SDFCylinder::DrawGUI, true);
   AddGuiMethod<Engine::SDFCone>(&Engine::SDFCone::DrawGUI, true);
+  AddGuiMethod<Engine::SDF>(&Engine::SDF::DrawGUI, true);
+  AddGuiMethod<Engine::SDFVisualiser>(&Engine::SDFVisualiser::DrawGUI, true);
 
   PhysicsSystem.Init(Physics::MaxRigidbodies, 0UL, Physics::MaxBodyPairs, Physics::MaxContactConstraints, PhysicsBroadPhaseLayer, PhysicsObjectBroadphaseFilter,
                      PhysicsObjectObjectFilter);
@@ -648,6 +654,13 @@ Scene::Scene(std::string name) : name(std::move(name)) {
 
     auto &renderer = Renderer::RendererInstance;
 
+    const auto *material = entity.try_get<Renderer::Material>();
+    auto idx = material != nullptr ? material->materialSSBOIndex : renderer.NoMaterial.materialSSBOIndex;
+
+    if (geometry.meshInfo.MaterialIndex != idx) {
+      geometry.dirty = true;
+    }
+
     [[unlikely]]
     if (geometry.dirty) {
       geometry.dirty = false;
@@ -657,8 +670,6 @@ Scene::Scene(std::string name) : name(std::move(name)) {
         lastUpdateResult = Error::Create("Invalid mesh index");
         return;
       }
-
-      const auto *material = entity.try_get<Renderer::Material>();
 
       auto &context = *GetCurrentGraphicsContext();
       geometry.meshInfo.MaterialIndex = material != nullptr ? material->materialSSBOIndex : renderer.NoMaterial.materialSSBOIndex;
@@ -844,6 +855,7 @@ const ::LuaWrap::LuaClass SceneLuaClass{
             {"newCapsuleSDF", Engine::LuaSDFCapsule::Create},
             {"newCylinderSDF", Engine::LuaSDFCylinder::Create},
             {"newConeSDF", Engine::LuaSDFCone::Create},
+            {"newSDFVisualiser", Engine::LuaSDFVisualiser::Create},
         },
     .Children = {},
 };

@@ -2,7 +2,12 @@
 #include "Graphics/graphics.hpp"
 #include "Modules/object.hpp"
 #include "Renderer/lightProbe.hpp"
+#include "Scene/Geometry/Sdf/sdfBox.hpp"
+#include "Scene/Geometry/Sdf/sdfCapsule.hpp"
+#include "Scene/Geometry/Sdf/sdfCone.hpp"
+#include "Scene/Geometry/Sdf/sdfCylinder.hpp"
 #include "Scene/Geometry/Sdf/sdfSphere.hpp"
+#include "Scene/Geometry/Sdf/sdfVisualiser.hpp"
 #include "Scene/Geometry/boundingBox.hpp"
 #include "Scene/Geometry/model.hpp"
 #include "Scene/Geometry/shape.hpp"
@@ -69,6 +74,14 @@ auto luaopen_scene(lua_State *state) -> int {
   LuaWrap::RegisterLuaType(state, ::Engine::GetLuaCameraClass());
   LuaWrap::RegisterLuaType(state, ::Engine::Renderer::GetLuaLightProbeClass());
   LuaWrap::RegisterLuaType(state, ::Engine::GetLuaVolumeClass());
+
+  LuaWrap::RegisterLuaType(state, ::Engine::GetSDFSphereClass());
+  LuaWrap::RegisterLuaType(state, ::Engine::GetSDFBoxClass());
+  LuaWrap::RegisterLuaType(state, ::Engine::GetSDFCapsuleClass());
+  LuaWrap::RegisterLuaType(state, ::Engine::GetSDFConeClass());
+  LuaWrap::RegisterLuaType(state, ::Engine::GetSDFCylinderClass());
+
+  LuaWrap::RegisterLuaType(state, ::Engine::GetSDFVisualiserClass());
 
   return 1;
 }

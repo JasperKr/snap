@@ -1,5 +1,7 @@
 #include "sdfBox.hpp"
 #include "Modules/Math/vector.hpp"
+#include "Scene/Geometry/Sdf/sdf.hpp"
+#include "Scene/Geometry/bounds.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
@@ -9,7 +11,7 @@
 #include <algorithm>
 #include <imgui.h>
 #include <lauxlib.h>
-#include <lua.h>
+
 #include <lua.hpp>
 
 namespace Engine {
@@ -47,6 +49,22 @@ auto LuaSDFBox::Create(lua_State *state) -> int {
   shapeEntity.add<Transform>();
   shapeEntity.add<Userdata>();
   shapeEntity.set<DisplayName>({luaL_optstring(state, 2, "Box SDF")});
+  shapeEntity.add<SDF>();
+
+  shapeEntity.set<LocalBounds>(LocalBounds{
+      .SphereBounds =
+          {
+              .Center = {},
+              .Radius = Math::Vec3(size).Length(),
+          },
+      .BoxBounds =
+          {
+              .Min = -size * 0.5F,
+              .Max = size * 0.5F,
+          },
+  });
+
+  shapeEntity.add<WorldBounds>();
 
   auto luaShape = LuaSDFBox::FromEntity(shapeEntity);
   ::LuaWrap::PushObject(state, LuaSDFBox::GetType(), luaShape.get());

@@ -9,7 +9,7 @@
 #include "Wrap/Helpers/lua_enum.hpp"
 #include "Wrap/wrap.hpp"
 #include <imgui.h>
-#include <lua.h>
+
 #include <string>
 #include <unordered_set>
 

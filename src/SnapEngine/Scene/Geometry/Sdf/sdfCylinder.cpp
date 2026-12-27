@@ -1,4 +1,6 @@
 #include "sdfCylinder.hpp"
+#include "Scene/Geometry/Sdf/sdf.hpp"
+#include "Scene/Geometry/bounds.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/scene.hpp"
 #include "Scene/transform.hpp"
@@ -8,7 +10,7 @@
 #include <algorithm>
 #include <imgui.h>
 #include <lauxlib.h>
-#include <lua.h>
+
 #include <lua.hpp>
 
 namespace Engine {
@@ -60,15 +62,34 @@ auto LuaSDFCylinder::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
   auto shapeEntity = scene->world.entity();
 
+  float radius = std::max<float>(0.001, (float)luaL_checknumber(state, 3));
+  float height = std::max<float>(0.001, (float)luaL_checknumber(state, 4));
+
   shapeEntity.set<SDFCylinder>(SDFCylinder{
-      .radius = std::max<float>(0.001, (float)luaL_checknumber(state, 3)),
-      .height = std::max<float>(0.001, (float)luaL_checknumber(state, 4)),
+      .radius = radius,
+      .height = height,
   });
 
   shapeEntity.get_mut<SDFCylinder>().rounding = std::min(shapeEntity.get<SDFCylinder>().radius, (float)luaL_optnumber(state, 5, 0.0F));
   shapeEntity.add<Transform>();
   shapeEntity.add<Userdata>();
   shapeEntity.set<DisplayName>({luaL_optstring(state, 2, "Cylinder SDF")});
+  shapeEntity.add<SDF>();
+
+  shapeEntity.set<LocalBounds>(LocalBounds{
+      .SphereBounds =
+          {
+              .Center = {},
+              .Radius = Math::Vec2(radius, height).Length(),
+          },
+      .BoxBounds =
+          {
+              .Min = Math::Vec3{-radius, -height, -radius},
+              .Max = Math::Vec3{radius, height, radius},
+          },
+  });
+
+  shapeEntity.add<WorldBounds>();
 
   auto luaShape = LuaSDFCylinder::FromEntity(shapeEntity);
   ::LuaWrap::PushObject(state, LuaSDFCylinder::GetType(), luaShape.get());

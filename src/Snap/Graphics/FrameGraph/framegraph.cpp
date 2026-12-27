@@ -431,8 +431,8 @@ auto FrameGraph::DebugOutput() -> Error {
 
   stream << "}\n";
 
-  CHECK_ERR(Filesystem::WriteFile("framegraph.dot", stream.str()));
-  PrintInfo("Finalized writing .dot file");
+  CHECK_ERR(Filesystem::WriteFile("framegraph.Dot", stream.str()));
+  PrintInfo("Finalized writing .Dot file");
 
   return {};
 }

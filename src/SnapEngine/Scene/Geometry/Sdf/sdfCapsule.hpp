@@ -1,6 +1,9 @@
 #pragma once
 
+#include "Modules/Math/vector.hpp"
 #include "Modules/object.hpp"
+#include "Scene/Geometry/Sdf/SDFFunctions.hpp"
+#include "Scene/Geometry/Sdf/sdf.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -15,6 +18,8 @@ namespace Engine {
 struct SDFCapsule {
   float radius;
   float height;
+
+  [[nodiscard]] auto Evaluate(Math::Vec3 localPosition) const -> float { return Surfaces::Capsule(localPosition, height, radius); }
 
   auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
 };
@@ -51,6 +56,7 @@ inline auto GetSDFCapsuleClass() -> ::LuaWrap::LuaClass {
               DisplayNameComponent,
               UserdataComponent,
               TransformComponent,
+              SDFComponent,
           }};
 }
 

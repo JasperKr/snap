@@ -8,7 +8,6 @@
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
 #include <cstdint>
-#include <lua.h>
 
 namespace Engine {
 

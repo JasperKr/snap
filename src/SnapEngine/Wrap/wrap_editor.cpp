@@ -6,7 +6,6 @@
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
 #include <lauxlib.h>
-#include <lua.h>
 
 namespace Engine::Wrap_Editor {
 

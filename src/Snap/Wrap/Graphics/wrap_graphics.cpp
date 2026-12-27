@@ -22,7 +22,7 @@
 #include "vulkan/vulkan_core.h"
 #include <cstdint>
 #include <cstring>
-#include <lua.h>
+
 #include <lua.hpp>
 #include <string_view>
 #include <utility>

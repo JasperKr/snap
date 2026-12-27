@@ -2,6 +2,8 @@
 
 #include "Modules/Math/vector.hpp"
 #include "Modules/object.hpp"
+#include "Scene/Geometry/Sdf/SDFFunctions.hpp"
+#include "Scene/Geometry/Sdf/sdf.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -15,6 +17,8 @@ namespace Engine {
 
 struct SDFBox {
   Math::Vec3 size;
+
+  [[nodiscard]] auto Evaluate(Math::Vec3 localPosition) const -> float { return Surfaces::Box(localPosition, size); }
 
   auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
 };
@@ -47,6 +51,7 @@ inline auto GetSDFBoxClass() -> ::LuaWrap::LuaClass {
               DisplayNameComponent,
               UserdataComponent,
               TransformComponent,
+              SDFComponent,
           }};
 }
 

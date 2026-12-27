@@ -2,7 +2,7 @@
 
 #include "Modules/error.hpp"
 #include "lua.hpp"
-#include <lua.h>
+
 #include <unordered_map>
 #include <vector>
 

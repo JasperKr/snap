@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Modules/object.hpp"
+#include "Scene/Geometry/Sdf/SDFFunctions.hpp"
+#include "Scene/Geometry/Sdf/sdf.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -17,12 +19,21 @@ struct SDFCylinder {
   float height;
   float rounding;
 
+  [[nodiscard]] auto Evaluate(Math::Vec3 localPosition) const -> float {
+    if (rounding == 0.0F) {
+      return Surfaces::CappedCylinder(localPosition, radius, height);
+    }
+
+    return Surfaces::RoundedCylinder(localPosition, radius, rounding, height);
+  }
+
   auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
 };
 
 static const Type sdfCylinderType = Type("SDFCylinder");
 
 struct LuaSDFCylinder : LuaWrap::LuaECSObject {
+
   explicit LuaSDFCylinder(const flecs::entity &entity) : LuaECSObject(entity) {}
 
   static auto GetType() -> const Type * { return &sdfCylinderType; }
@@ -56,6 +67,7 @@ inline auto GetSDFCylinderClass() -> ::LuaWrap::LuaClass {
               DisplayNameComponent,
               UserdataComponent,
               TransformComponent,
+              SDFComponent,
           }};
 }
 

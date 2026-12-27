@@ -37,7 +37,7 @@
 #include <flecs.h>
 #include <imgui.h>
 #include <lauxlib.h>
-#include <lua.h>
+
 #include <lualib.h>
 #include <span>
 #include <vector>

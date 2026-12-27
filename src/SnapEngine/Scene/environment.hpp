@@ -4,7 +4,7 @@
 #include "Modules/type.hpp"
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
-#include <lua.h>
+
 namespace Engine {
 
 struct Environment {

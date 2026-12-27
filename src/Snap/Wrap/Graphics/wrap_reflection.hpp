@@ -4,7 +4,6 @@
 #include "Modules/error.hpp"
 #include "lua.hpp"
 #include <lauxlib.h>
-#include <lua.h>
 
 inline auto ResourceKeyFromLuaTable(lua_State *state, int index) -> Result<Graphics::ResourceKey> {
   if (index < 0) {

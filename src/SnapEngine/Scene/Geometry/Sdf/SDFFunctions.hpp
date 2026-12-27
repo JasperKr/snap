@@ -2,21 +2,21 @@
 
 #include "Modules/Math/vector.hpp"
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdlib>
 
-namespace Engine::SDF {
+namespace Engine {
 using namespace Math;
 
 struct Surfaces {
-
   static auto Sphere(Vec3 position, float radius) -> float {
     return position.Length() - radius; //
   }
 
   static auto Box(Vec3 position, Vec3 size) -> float {
     Vec3 diff = position.Abs() - size;
-    return std::min(std::max({diff.x, diff.y, diff.z}), 0.0F) + position.Max(0.0).Length();
+    return std::min(std::max({diff.x, diff.y, diff.z}), 0.0F) + diff.Max(0.0).Length();
   }
 
   static auto CappedCone(Vec3 position, Vec3 cone) -> float {
@@ -26,16 +26,14 @@ struct Surfaces {
     return Vec2(_d1, _d2).Max(0.0F).Length() + std::min(std::max(_d1, _d2), 0.0F);
   }
 
-  static auto CappedCylinder(Vec3 position, Vec2 cylinder) -> float {
-    Vec2 diff = Vec2(Vec2(position.x, position.z).Length(), position.y).Abs() - cylinder;
+  static auto CappedCylinder(Vec3 position, float radius, float height) -> float {
+    Vec2 diff = Vec2(Vec2(position.x, position.z).Length(), position.y).Abs() - Vec2(radius, height);
     return std::min(std::max(diff.x, diff.y), 0.0F) + diff.Max(0.0F).Length();
   }
 
-  static auto Capsule(Vec3 position, Vec3 first, Vec3 second, float radius) -> float {
-    Vec3 posToFirst = position - first;
-    Vec3 secondToFirst = second - first;
-    float time = std::clamp(posToFirst.Dot(secondToFirst) / secondToFirst.Dot(secondToFirst), 0.0F, 1.0F);
-    return posToFirst.Distance(secondToFirst * time) - radius;
+  static auto Capsule(Vec3 position, float height, float radius) -> float {
+    position.y -= std::clamp(position.y, 0.0F, height);
+    return position.Length() - radius;
   }
 
   static auto CappedCylinder(Vec3 position, Vec3 first, Vec3 second, float radius) {
@@ -57,4 +55,4 @@ struct Surfaces {
   }
 };
 
-} // namespace Engine::SDF
+} // namespace Engine

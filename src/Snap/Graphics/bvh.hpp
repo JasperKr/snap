@@ -129,6 +129,7 @@ struct BLAS : Object, Identifiable {
   auto Rebuild(const GraphicsContext &context) -> Error;
   auto Refit(const GraphicsContext &context) -> Error;
   auto Compact(const GraphicsContext &context) -> Error;
+  auto GetPoolAddress() const -> VkDeviceSize;
 
   // DO NOT USE. INTERNAL
   auto FinalizeCompaction(const GraphicsContext &context, VkDeviceSize compactedSize) -> Error;

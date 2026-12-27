@@ -15,7 +15,6 @@ auto Geometry::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
 
 auto LuaGeometry::Create(lua_State *state) -> int {
   auto scene = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Scene>(state, 1));
-
   auto mesh = LUA_CK_NULL(::LuaWrap::ObjectFromLua<Graphics::Mesh>(state, 3));
 
   auto &renderer = Renderer::RendererInstance;
@@ -50,6 +49,10 @@ auto Geometry::Destroy() const -> void {
 
   if (meshIndex != UINT32_MAX) {
     auto err = Renderer::RendererInstance.MeshAllocator.DeAllocate(meshIndex * renderer.MeshAllocator.itemSize);
+  }
+
+  if (blas != nullptr) {
+    auto err = Renderer::RendererInstance.GetBLASPool()->DeAllocate(blas->GetPoolAddress());
   }
 }
 } // namespace Engine

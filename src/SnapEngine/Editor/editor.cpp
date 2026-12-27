@@ -52,7 +52,7 @@
 #include <format>
 #include <functional>
 #include <imgui.h>
-#include <lua.h>
+
 #include <mutex>
 #include <numbers>
 #include <optional>

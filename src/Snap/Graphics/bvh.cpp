@@ -1249,4 +1249,5 @@ auto BLASPool::DeInitialize() -> void {
 }
 
 auto BLASPool::Initialize() -> void { isInitialized = true; }
+auto BLAS::GetPoolAddress() const -> VkDeviceSize { return poolAddress; }
 } // namespace Graphics

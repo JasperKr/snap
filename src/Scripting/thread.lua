@@ -154,6 +154,12 @@ local function draw(delta)
 
         ImGui.CloseCurrentPopup()
       end
+      if ImGui.MenuItem_Bool("Visualiser") then
+        local data = scene:newSDFVisualiser("Visualiser")
+        snap.editor:selectObjects(data)
+
+        ImGui.CloseCurrentPopup()
+      end
       ImGui.EndMenu()
     end
 
@@ -306,7 +312,7 @@ local startupSequence = {
     scene:setEnvironment(env)
   end,
   function()
-    snap.scene.loadModel(scene, "Assets/Terrain/Bistro/bistro.gltf")
+    -- snap.scene.loadModel(scene, "Assets/Terrain/Bistro/bistro.gltf")
     -- snap.scene.loadModel(scene, "Assets/Terrain/sponza.glb")
     -- snap.scene.loadModel(scene, "Assets/Objects/rock.glb")
     -- scene:newVolume("Test volume 1"):setPosition(0, 0, 0);

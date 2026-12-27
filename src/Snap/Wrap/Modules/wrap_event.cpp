@@ -4,7 +4,6 @@
 #include "Modules/event.hpp"
 #include "Wrap/wrap.hpp"
 
-#include <lua.h>
 #include <lua.hpp>
 #include <string>
 

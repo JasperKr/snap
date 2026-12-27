@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Modules/object.hpp"
+#include "Scene/Geometry/Sdf/SDFFunctions.hpp"
+#include "Scene/Geometry/Sdf/sdf.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -13,7 +15,11 @@
 namespace Engine {
 
 struct SDFSphere {
+  static const uint32_t FunctionIndex = 2;
+
   float radius;
+
+  [[nodiscard]] auto Evaluate(Math::Vec3 localPosition) const -> float { return Surfaces::Sphere(localPosition, radius); }
 
   auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
 };
@@ -46,6 +52,7 @@ inline auto GetSDFSphereClass() -> ::LuaWrap::LuaClass {
               DisplayNameComponent,
               UserdataComponent,
               TransformComponent,
+              SDFComponent,
           }};
 }
 

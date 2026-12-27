@@ -1,6 +1,9 @@
 #pragma once
 
+#include "Modules/Math/vector.hpp"
 #include "Modules/object.hpp"
+#include "Scene/Geometry/Sdf/SDFFunctions.hpp"
+#include "Scene/Geometry/Sdf/sdf.hpp"
 #include "Scene/displayName.hpp"
 #include "Scene/transform.hpp"
 #include "Scene/userdata.hpp"
@@ -15,6 +18,11 @@ namespace Engine {
 struct SDFCone {
   float theta;
   float height;
+
+  float sinTheta;
+  float cosTheta;
+
+  [[nodiscard]] auto Evaluate(Math::Vec3 localPosition) const -> float { return Surfaces::CappedCone(localPosition, Math::Vec3(sinTheta, cosTheta, height)); }
 
   auto DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &entityList) -> void;
 };
@@ -51,6 +59,7 @@ inline auto GetSDFConeClass() -> ::LuaWrap::LuaClass {
               DisplayNameComponent,
               UserdataComponent,
               TransformComponent,
+              SDFComponent,
           }};
 }
 

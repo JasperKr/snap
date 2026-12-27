@@ -4,7 +4,7 @@
 #include "Wrap/Helpers/lua_enum.hpp"
 #include "Wrap/wrap.hpp"
 #include "lua.hpp"
-#include <lua.h>
+
 #include <vector>
 
 namespace Engine::Wrap_Editor {

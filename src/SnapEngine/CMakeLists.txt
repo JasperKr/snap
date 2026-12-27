@@ -49,11 +49,14 @@ add_library(SnapEngine
   Scene/Geometry/Shapes/heightFieldShape.cpp
   Scene/Geometry/Shapes/sphereShape.cpp
 
+  Scene/Geometry/Sdf/sdf.cpp
   Scene/Geometry/Sdf/sdfSphere.cpp
   Scene/Geometry/Sdf/sdfBox.cpp
   Scene/Geometry/Sdf/sdfCapsule.cpp
   Scene/Geometry/Sdf/sdfCylinder.cpp
   Scene/Geometry/Sdf/sdfCone.cpp
+  Scene/Geometry/Sdf/sdfVisualiser.cpp
+  Scene/Geometry/Sdf/dualContouring.cpp
 
   Scene/Lights/light.cpp
   Scene/Lights/directionalLight.cpp

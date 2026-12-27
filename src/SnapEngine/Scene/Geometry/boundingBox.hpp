@@ -23,6 +23,9 @@ struct BoundingBox {
   auto Intersect(const BoundingBox &other, BoundingBox &result) const -> void;
   auto IntersectInPlace(const BoundingBox &other) -> void;
   [[nodiscard]] auto IsValid() const -> bool;
+  [[nodiscard]] auto CheckIntersection(const BoundingBox &other) const -> bool {
+    return Min.x <= other.Max.x && Max.x >= other.Min.x && Min.y <= other.Max.y && Max.y >= other.Min.y && Min.z <= other.Max.z && Max.z >= other.Min.z;
+  }
   auto Grow(const Math::Vec3 &point) -> void;
   auto Reset() -> void;
 

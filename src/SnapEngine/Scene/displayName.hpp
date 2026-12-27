@@ -3,7 +3,7 @@
 #include "Wrap/wrap.hpp"
 #include "Wrap/wrap_engine.hpp"
 #include <flecs.h>
-#include <lua.h>
+
 #include <string>
 
 namespace Engine {

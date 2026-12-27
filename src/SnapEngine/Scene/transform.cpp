@@ -7,7 +7,7 @@
 #include "Wrap/wrap_engine.hpp"
 #include "flecs/addons/cpp/c_types.hpp"
 #include <imgui.h>
-#include <lua.h>
+
 #include <lua.hpp>
 
 namespace Engine {
