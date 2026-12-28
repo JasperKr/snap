@@ -30,7 +30,8 @@ public interface ILight {
 
   float3 GetIntensityAt(float3 WorldPosition, Pixel pixel, float3 ViewDirection);
 
-  bool TraceShadow(float3 WorldPosition, float3 Normal, uint2 screenCoords, uint frameRandomState);
+  bool TraceShadowBlueNoise(float3 WorldPosition, float3 Normal, uint2 screenCoords, uint frameRandomState);
+  bool TraceShadowHashNoise(float3 WorldPosition, float3 Normal, inout uint RngState);
 
   float SampleShadow(int2 screenCoords);
 };

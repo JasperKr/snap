@@ -22,6 +22,8 @@ public struct DirectionalLight : ILight {
   public float3 GetColor() { return Color; }
   public float GetIntensity() { return Intensity; }
   public float3 GetForward() { return Rotate(float3(0.0f, 0.0f, 1.0f), Rotation); }
+  public float3 GetRight() { return Rotate(float3(1.0f, 0.0f, 0.0f), Rotation); }
+  public float3 GetUp() { return Rotate(float3(0.0f, 1.0f, 0.0f), Rotation); }
 
   public float3 GetIntensityAt(float3 WorldPosition, Pixel pixel, float3 ViewDirection) {
     const float3 WorldForward = GetForward();
@@ -42,7 +44,7 @@ public struct DirectionalLight : ILight {
     return ShadowVisibilityTexture.Load(int4(screenCoords, 0, ShadowBufferIndex));
   }
 
-  public bool TraceShadow(float3 WorldPosition, float3 Normal, uint2 screenCoords, uint frameRandomState) {
+  public bool TraceShadowBlueNoise(float3 WorldPosition, float3 Normal, uint2 screenCoords, uint frameRandomState) {
     const float3 WorldForward = GetForward();
     const float3 WorldUp = Rotate(float3(0.0f, 1.0f, 0.0f), Rotation);
 
@@ -52,7 +54,6 @@ public struct DirectionalLight : ILight {
     }
 
     screenCoords += uint2(frameRandomState, frameRandomState * 84313U);
-
     float rnd0 = BlueNoiseTexture.Load(int3(screenCoords % 128, 0)).r;
     screenCoords += uint2(frameRandomState * 3913U, frameRandomState);
     float rnd1 = BlueNoiseTexture.Load(int3(screenCoords % 128, 0)).r;
@@ -60,9 +61,31 @@ public struct DirectionalLight : ILight {
     float2 randomDirection = RandomPointOnUnitDisc2D(rnd0, rnd1);
     const float TanSunAngularRadius = 0.0080724;
     randomDirection *= TanSunAngularRadius;
-    float3 right = normalize(cross(WorldForward, WorldUp));
 
-    float3 sampleDirection = normalize(WorldForward + randomDirection.x * right + randomDirection.y * WorldUp);
+    float3 sampleDirection = normalize(WorldForward + randomDirection.x * GetRight() + randomDirection.y * GetUp());
+
+    RayDesc ray;
+    ray.Origin = WorldPosition + Normal * 1e-2f;
+    ray.Direction = sampleDirection;
+    ray.TMin = 0.01f;
+    ray.TMax = 1e4f;
+
+    return TraceAnyHitRay(ray);
+  }
+
+  public bool TraceShadowHashNoise(float3 WorldPosition, float3 Normal, inout uint RngState) {
+    const float3 WorldForward = GetForward();
+
+    float NoL = dot(Normal, WorldForward);
+    if (NoL <= 0.0f) {
+      return true;
+    }
+
+    float2 randomDirection = RandomPointOnUnitDisc2D(RngState);
+    const float TanSunAngularRadius = 0.0080724;
+    randomDirection *= TanSunAngularRadius;
+
+    float3 sampleDirection = normalize(WorldForward + randomDirection.x * GetRight() + randomDirection.y * GetUp());
 
     RayDesc ray;
     ray.Origin = WorldPosition + Normal * 1e-2f;

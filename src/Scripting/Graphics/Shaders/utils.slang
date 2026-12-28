@@ -13,6 +13,14 @@ public half3 UnpackNormal(uint packedNormal) {
   return normal;
 }
 
+uint packToUint10(half value) {
+  value = clamp(value, (half)-1.0F, (half)1.0F);
+  value = (value * (half)0.5F) + (half)0.5F;
+  return uint32_t(round(value * (half)1023.0F)) & 0x3FF;
+}
+
+public uint PackNormal(half3 normal) { return packToUint10(normal.x) | (packToUint10(normal.y) << 10) | (packToUint10(normal.z) << 20); }
+
 public half4 UnpackTangent(uint packedTangent) {
   uint x = (packedTangent >> 0) & 0x3FF;
   uint y = (packedTangent >> 10) & 0x3FF;
@@ -55,13 +63,6 @@ public float2 PackMotionVector(float2 motionVector) {
 }
 
 public float3 Rotate(float3 v, float4 q) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-
-public float3 GetRayDirection(float2 uv, float4x4 inverseRotationProjection) {
-  float4 clipSpacePos = float4(uv * 2.0 - 1.0, 1.0, 1.0);
-  float4 worldSpacePos = mul(clipSpacePos, inverseRotationProjection);
-  return normalize(worldSpacePos.xyz);
-}
-
 public float Luminance(float3 color) { return dot(color, float3(0.2126, 0.7152, 0.0722)); }
 
 // we should default to float.maxValue, however that causes issues when storing in non-float32

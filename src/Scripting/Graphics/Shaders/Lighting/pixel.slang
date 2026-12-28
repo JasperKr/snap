@@ -1,5 +1,6 @@
 module pixel;
 
+// TODO: Is it not better to store half's here to reduce vgpr usage?
 public struct Pixel {
   public float3 Albedo;
   public float PerceptualRoughness;

@@ -42,12 +42,12 @@ public struct Material {
   public bool HasReflectanceTexture() { return uint2(ReflectanceTexture).x != 0; }
   public bool HasEmissiveTexture() { return uint2(EmissiveTexture).x != 0; }
 
-  public float4 AlbedoOrDefault(float2 uv) { return HasAlbedoTexture() ? AlbedoTexture.Sample(uv) : float4(1.0); }
-  public float3 NormalOrDefault(float2 uv) { return HasNormalTexture() ? NormalTexture.Sample(uv).xyz : float3(0.5, 0.5, 1.0); }
-  public float2 MetallicRoughnessOrDefault(float2 uv) { return HasMetallicRoughnessTexture() ? MetallicRoughnessTexture.Sample(uv).bg : float2(1.0); }
-  public float AmbientOcclusionOrDefault(float2 uv) { return HasAmbientOcclusionTexture() ? AmbientOcclusionTexture.Sample(uv).r : float(1.0); }
-  public float ReflectanceOrDefault(float2 uv) { return HasReflectanceTexture() ? ReflectanceTexture.Sample(uv).r : float(1.0); }
-  public float3 EmissiveOrDefault(float2 uv) { return HasEmissiveTexture() ? EmissiveTexture.Sample(uv).rgb : float3(1.0); }
+  public half4 AlbedoOrDefault(float2 uv) { return HasAlbedoTexture() ? (half4)AlbedoTexture.Sample(uv) : half4(1.0F); }
+  public half3 NormalOrDefault(float2 uv) { return HasNormalTexture() ? (half3)NormalTexture.Sample(uv).xyz : half3((half)0.5F, (half)0.5F, (half)1.0F); }
+  public half2 MetallicRoughnessOrDefault(float2 uv) { return HasMetallicRoughnessTexture() ? (half2)MetallicRoughnessTexture.Sample(uv).bg : half2(1.0F); }
+  public half AmbientOcclusionOrDefault(float2 uv) { return HasAmbientOcclusionTexture() ? (half)AmbientOcclusionTexture.Sample(uv).r : half(1.0F); }
+  public half ReflectanceOrDefault(float2 uv) { return HasReflectanceTexture() ? (half)ReflectanceTexture.Sample(uv).r : half(1.0F); }
+  public half3 EmissiveOrDefault(float2 uv) { return HasEmissiveTexture() ? (half3)EmissiveTexture.Sample(uv).rgb : half3(1.0F); }
 };
 
 public uniform StructuredBuffer<Material>.Handle Materials;

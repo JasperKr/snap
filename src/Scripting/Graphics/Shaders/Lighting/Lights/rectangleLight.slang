@@ -101,7 +101,7 @@ public struct RectangleLight : ILight {
     return Radiance * NoL;
   }
 
-  public bool TraceShadow(const float3 WorldPosition, const float3 Normal, uint2 screenCoords, const uint frameRandomState) {
+  public bool TraceShadowBlueNoise(const float3 WorldPosition, const float3 Normal, uint2 screenCoords, const uint frameRandomState) {
     screenCoords += uint2(frameRandomState, frameRandomState * 84313U);
 
     float rnd0 = BlueNoiseTexture.Load(int3(screenCoords % 128, 0)).r;
@@ -110,6 +110,19 @@ public struct RectangleLight : ILight {
 
     float3 position = GetRight() * (rnd0 - 0.5f) * Size.x + GetUp() * (rnd1 - 0.5f) * Size.y;
 
+    float3 sampleDirection = normalize(position - WorldPosition);
+
+    RayDesc ray;
+    ray.Origin = WorldPosition + Normal * 1e-2f;
+    ray.Direction = sampleDirection;
+    ray.TMin = 0.01f;
+    ray.TMax = distance(position, WorldPosition);
+
+    return TraceAnyHitRay(ray);
+  }
+
+  public bool TraceShadowHashNoise(const float3 WorldPosition, const float3 Normal, inout uint RngState) {
+    float3 position = GetRight() * (RandomValue(RngState) - 0.5f) * Size.x + GetUp() * (RandomValue(RngState) - 0.5f) * Size.y;
     float3 sampleDirection = normalize(position - WorldPosition);
 
     RayDesc ray;

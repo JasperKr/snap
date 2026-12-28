@@ -39,7 +39,31 @@ public struct PointLight : ILight {
     return Color * brdf * (Intensity * (NoL * Attenuation));
   }
 
-  public bool TraceShadow(float3 WorldPosition, const float3 Normal, uint2 screenCoords, const uint frameRandomState) {
+  public bool TraceShadowBlueNoise(float3 WorldPosition, const float3 Normal, uint2 screenCoords, const uint frameRandomState) {
+    float3 LightVector = Position.xyz - WorldPosition;
+    float Attenuation = AttenuateCusp(length(LightVector), Range, 4.0f);
+
+    if (Attenuation <= 0.0f) {
+      return false;
+    }
+
+    LightVector = normalize(LightVector);
+    float NoL = saturate(dot(Normal, LightVector));
+
+    if (NoL <= 0.0f) {
+      return false;
+    }
+
+    RayDesc ray;
+    ray.Origin = WorldPosition + Normal * 1e-3f;
+    ray.Direction = LightVector;
+    ray.TMin = 0.0f;
+    ray.TMax = distance(Position.xyz, WorldPosition);
+
+    return TraceAnyHitRay(ray);
+  }
+
+  public bool TraceShadowHashNoise(float3 WorldPosition, const float3 Normal, inout uint RngState) {
     float3 LightVector = Position.xyz - WorldPosition;
     float Attenuation = AttenuateCusp(length(LightVector), Range, 4.0f);
 

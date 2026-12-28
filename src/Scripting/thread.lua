@@ -313,8 +313,8 @@ local startupSequence = {
   end,
   function()
     -- snap.scene.loadModel(scene, "Assets/Terrain/Bistro/bistro.gltf")
-    -- snap.scene.loadModel(scene, "Assets/Terrain/sponza.glb")
-    snap.scene.loadModel(scene, "Assets/Terrain/Test.glb")
+    snap.scene.loadModel(scene, "Assets/Terrain/sponza.glb")
+    -- snap.scene.loadModel(scene, "Assets/Terrain/Test.glb")
     -- snap.scene.loadModel(scene, "Assets/Objects/rock.glb")
     -- scene:newVolume("Test volume 1"):setPosition(0, 0, 0);
   end,

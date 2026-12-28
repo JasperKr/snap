@@ -24,7 +24,8 @@ public struct SpotLight : ILight {
 
   public float3 GetIntensityAt(const float3 WorldPosition, const Pixel pixel, const float3 ViewDirection) { return float3(0.0f); }
 
-  public bool TraceShadow(const float3 WorldPosition, const float3 Normal, uint2 screenCoords, const uint frameRandomState) { return false; }
+  public bool TraceShadowBlueNoise(const float3 WorldPosition, const float3 Normal, uint2 screenCoords, const uint frameRandomState) { return false; }
+  public bool TraceShadowHashNoise(const float3 WorldPosition, const float3 Normal, inout uint RngState) { return false; }
 
   public float SampleShadow(int2 screenCoords) {
     if (ShadowBufferIndex < 0) {
