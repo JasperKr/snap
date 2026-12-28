@@ -85,6 +85,14 @@ const std::vector<Graphics::BufferComponent> MeshBufferComponents = {
         .format = VK_FORMAT_R32_UINT,
     },
     Graphics::BufferComponent{
+        .name = "RT_Vertices",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
+        .name = "RT_Indices",
+        .format = VK_FORMAT_R32G32_UINT,
+    },
+    Graphics::BufferComponent{
         .name = "Bounds",
         .format = VK_FORMAT_R32G32B32A32_SFLOAT,
     },
@@ -105,6 +113,9 @@ struct GPUMesh {
   uint32_t TransformIndex{};
   uint32_t RootNodeCount{};
   uint32_t padding{};
+
+  Math::Uvec2 RT_Vertices{};
+  Math::Uvec2 RT_Indices{};
 
   Math::Vec4 Bounds; // sphere center + radius
 };

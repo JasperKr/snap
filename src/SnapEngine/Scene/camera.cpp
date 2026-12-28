@@ -327,6 +327,9 @@ auto Camera::ApplyLightProbes(const Graphics::GraphicsContext &context, Scene &s
   CHECK_ERR(shader->Send(context, "MaterialTexture", textures.Material));
   CHECK_ERR(shader->Send(context, "DepthTexture", textures.Depth));
   CHECK_ERR(shader->Send(context, "AmbientOcclusionTexture", textures.AmbientOcclusion));
+  CHECK_ERR(shader->Send(context, "Meshes", {Renderer::RendererInstance.MeshBuffer, Graphics::StorageBuffer::read}))
+  CHECK_ERR(shader->Send(context, "Materials", {Renderer::RendererInstance.GetMaterialsBuffer()->GetBuffer(), StorageBuffer::read}));
+  CHECK_ERR(shader->Send(context, "SceneBVH", Renderer::RendererInstance.GetSceneTLAS()));
 
   CHECK_ERR(Renderer::DrawFullScreen(context));
 

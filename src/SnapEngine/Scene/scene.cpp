@@ -747,6 +747,8 @@ auto Scene::UpdateBLASesAndTLASInstances() -> Error {
           VkGeometryInstanceFlagsKHR flags = 0;
 
           flags |= isOpaque ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+          flags |= material.cullMode == VK_CULL_MODE_BACK_BIT ? VK_GEOMETRY_INSTANCE_TRIANGLE_FLIP_FACING_BIT_KHR : 0U;
+          flags |= material.cullMode == VK_CULL_MODE_NONE ? VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR : 0U;
 
           if (!geometry.hasTlasIndex) {
             geometry.hasTlasIndex = true;

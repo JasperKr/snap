@@ -4,10 +4,16 @@ import camera;
 import helpers;
 import physicallyBased;
 
+import material;
+import Geometry.Indirect.drawlists;
+import raytracing;
+
 uniform Sampler2D.Handle DepthTexture;
 uniform Sampler2D.Handle NormalTexture;
 uniform Sampler2D.Handle AlbedoTexture;
 uniform Sampler2D.Handle MaterialTexture;
+
+uniform StructuredBuffer<Mesh>.Handle Meshes;
 
 #include "fullscreen.slang"
 
@@ -80,6 +86,36 @@ LightProbeSampleInfo SampleLightProbes(float3 worldPosition, float3 normal, floa
   return totalInfo;
 }
 
+float3 SampleReflection(float3 worldPosition, float3 reflectedRay, out bool hit) {
+  RayDesc ray = RayDesc(worldPosition, 0.01F, reflectedRay, 100.0F);
+
+  uint meshIndex;
+  uint primitiveIndex;
+  float2 barycentrics;
+  hit = TraceClosestHitRay(ray, meshIndex, primitiveIndex, barycentrics);
+
+  if (hit) {
+    Mesh mesh = Meshes[meshIndex];
+    Material material = mesh.GetMaterial();
+
+    uint i0 = mesh.RT_Indices[primitiveIndex * 3];
+    uint i1 = mesh.RT_Indices[primitiveIndex * 3 + 1];
+    uint i2 = mesh.RT_Indices[primitiveIndex * 3 + 2];
+
+    Vertex vertex0 = mesh.RT_Vertices[i0];
+    Vertex vertex1 = mesh.RT_Vertices[i1];
+    Vertex vertex2 = mesh.RT_Vertices[i2];
+
+    float3 uvw = float3(1.0 - (barycentrics.x + barycentrics.y), barycentrics.x, barycentrics.y);
+    float2 uvs = vertex0.TexCoords * uvw.x + vertex1.TexCoords * uvw.y + vertex2.TexCoords * uvw.z;
+
+    float3 albedo = material.AlbedoOrDefault(uvs).rgb * material.albedoFactor.rgb;
+    return albedo + material.EmissiveOrDefault(uvs) * material.emissiveFactor;
+  }
+
+  return float3(0.0F);
+}
+
 [shader("fragment")]
 FragmentOutput fragmentMain(float2 VertexCoords: TEXCOORD0) {
   float depth = DepthTexture.Sample(VertexCoords).r;
@@ -133,6 +169,16 @@ FragmentOutput fragmentMain(float2 VertexCoords: TEXCOORD0) {
     probeInfo.irradiance *= (1.0 - E) * albedo; // since we turn off specular, fully metallic objects will be black
     // to solve this, we multiply by albedo instead of diffuse
   } else {
+
+    if (material.perceptualRoughness < 0.05) {
+      bool hit = false;
+      float3 reflected = SampleReflection(worldPosition, reflectedRay, hit);
+
+      if (hit) {
+        probeInfo.radiance = reflected;
+      }
+    }
+
     probeInfo.radiance *= E;
     probeInfo.irradiance *= (1.0 - E) * diffuse;
   }

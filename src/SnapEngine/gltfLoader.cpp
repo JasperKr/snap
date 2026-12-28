@@ -1066,6 +1066,7 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
   auto meshInfo = CHECK_RES(Engine::Renderer::RendererInstance.Geometry.AllocateMesh(
       context, info.Vertices, Math::Vec4(localBounds.SphereBounds.Center, localBounds.SphereBounds.Radius), 0, transformIndex, info.LodInfo));
 
+  // TODO: Read vertices from meshInfo
   auto vboCreateInfo = Graphics::BufferCreationInfo{
       .size = sizeof(VertexData) * info.Vertices.size(),
       .usage = (uint)VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
@@ -1093,6 +1094,9 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
 
   auto blas = CHECK_RES(Graphics::BLAS::Create(context, Engine::Renderer::RendererInstance.GetBLASPool(), temporaryVertexBuffer, temporaryIndexBuffer,
                                                info.Vertices.size(), info.Indices.size(), sizeof(VertexData)));
+
+  meshInfo.RT_Vertices = Math::Uvec2(CHECK_RES(temporaryVertexBuffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)));
+  meshInfo.RT_Indices = Math::Uvec2(CHECK_RES(temporaryIndexBuffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)));
 
   info.Parent.set<Engine::Geometry>(Engine::Geometry{
       .transformIndex = transformIndex,
@@ -1186,7 +1190,7 @@ LoadNode(flecs::world *world, Graphics::GraphicsContext &context, const fastgltf
     for (const auto &primitive : gltfMesh.primitives) {
       auto lod = world->entity(GetUniqueName(gltfMesh.name.c_str()).c_str());
       lod.add<Engine::WorldBounds>();
-      lod.add<Engine::Transform>();
+      lod.set<Engine::Transform>(transform);
       lod.add<Engine::LocalBounds>();
 
       MeshLoadInfo loadInfo = {

@@ -153,36 +153,48 @@ auto Material::DrawGUI(flecs::entity entity, const std::vector<flecs::entity> &e
   }
 
   if (ImGui::ColorEdit4("Albedo Factor", albedoFactor.Ptr())) {
+    dirty = true;
+
     if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
       for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.albedoFactor = albedoFactor; mat.dirty = true; }
     } // clang-format on
   }
 
   if (ImGui::SliderFloat("Roughness Factor", &roughnessFactor, 0.0F, 1.0F)) {
+    dirty = true;
+
     if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
       for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.roughnessFactor = roughnessFactor; mat.dirty = true; }
     } // clang-format on
   }
 
   if (ImGui::SliderFloat("Metallic Factor", &metallicFactor, 0.0F, 1.0F)) {
+    dirty = true;
+
     if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
       for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.metallicFactor = metallicFactor; mat.dirty = true; }
     } // clang-format on
   }
 
   if (ImGui::SliderFloat("Reflectance Factor", &reflectanceFactor, 0.0F, 1.0F)) {
+    dirty = true;
+
     if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
       for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.reflectanceFactor = reflectanceFactor; mat.dirty = true; }
     } // clang-format on
   }
 
   if (ImGui::DragFloat3("Emissive Factor", emissiveFactor.Ptr(), 0.01F)) {
+    dirty = true;
+
     if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
       for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.emissiveFactor = emissiveFactor; mat.dirty = true; }
     } // clang-format on
   }
 
   if (ImGui::SliderFloat("Alpha Cutoff", &alphaCutoff, 0.0F, 1.0F)) {
+    dirty = true;
+
     if (ImGui::IsKeyDown(ImGuiKey_LeftAlt)) { // clang-format off
       for (const auto &other : entityList) { auto &mat = other.get_mut<Material>(); mat.alphaCutoff = alphaCutoff; mat.dirty = true; }
     } // clang-format on

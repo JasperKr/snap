@@ -40,9 +40,9 @@ void computeMain(uint3 id: SV_DispatchThreadID) {
   float3 worldPosition = CameraData[0].GetWorldPosition(uv, depth);
 
   float3 sampleCoord = float3(uv, id.z);
-  sampleCoord.xy -= UnpackMotionVector(MotionTexture.Load(int3(id.xy, 0)).xy);
+  sampleCoord.xy -= UnpackMotionVector(MotionTexture.SampleLevelZero(uv).xy);
 
-  bool inShadow = (RayHitTexture.Load(int3(id.xy, 0)).x & (1 << id.z)) != 0;
+  bool inShadow = (RayHitTexture.SampleLevelZero(uv).x & (1 << id.z)) != 0;
 
   if (any(sampleCoord < 0.0) || any(sampleCoord.xy >= 1.0) || CameraData[0].HistoryInvalidated()) {
     OutputTexture.Store(id, inShadow ? 0.0 : 1.0);

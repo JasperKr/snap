@@ -81,6 +81,9 @@ public struct Mesh {
   public uint RootNodeCount;
   uint padding;
 
+  public StructuredBuffer<Vertex>.Handle RT_Vertices;
+  public StructuredBuffer<uint>.Handle RT_Indices;
+
   public float4 Bounds;
 
   public bool ScreenSpaceBounds(float3 pos, out float4 aabb) {

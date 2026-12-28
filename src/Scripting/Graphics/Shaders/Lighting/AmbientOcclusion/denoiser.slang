@@ -25,9 +25,7 @@ void computeMain(uint2 id: SV_DispatchThreadID) {
   }
 
   float2 texelSize = rcp(float2(width, height));
-
   float2 uv = (float2(id) + 0.5) / float2(width, height);
-
   float depth = DepthTexture.SampleLevelZero(uv);
 
   if (depth == DepthFarPlane || depth == DepthNearPlane) {
@@ -38,7 +36,7 @@ void computeMain(uint2 id: SV_DispatchThreadID) {
   float3 worldPosition = CameraData[0].GetWorldPosition(uv, depth);
 
   float2 sampleCoord = float2(uv);
-  sampleCoord.xy -= UnpackMotionVector(MotionTexture.Load(int3(id, 0)));
+  sampleCoord.xy -= UnpackMotionVector(MotionTexture.SampleLevelZero(uv));
 
   float visibility = RayHitTexture.Load(int3(id, 0));
 

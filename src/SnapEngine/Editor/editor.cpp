@@ -18,7 +18,6 @@
 #include "Modules/Math/quaternion.hpp"
 #include "Modules/Math/ray.hpp"
 #include "Modules/Math/vector.hpp"
-#include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Modules/timer.hpp"
@@ -355,8 +354,7 @@ inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> v
   static constexpr float AnimationTime = 0.1F;
 
   // first bool: is currently opened, second vec2: x: animation time, y: size, z: last size for scissor
-  static std::vector<std::pair<bool, Math::Vec3>> widgetStates;
-  int widgetIndex = 0;
+  static std::unordered_map<uint64_t, std::pair<bool, Math::Vec3>> widgetStates;
 
   if (lastEntitySelected != entity) {
     widgetStates.clear();
@@ -388,8 +386,10 @@ inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> v
       float clipHeight = 100.0F;
       bool wasAnimating = false;
 
-      if (widgetIndex < widgetStates.size()) {
-        clipHeight = widgetStates.at(widgetIndex).second.z;
+      auto widgetID = componentEntity.id();
+
+      if (widgetStates.contains(widgetID)) {
+        clipHeight = widgetStates.at(widgetID).second.z;
       }
 
       auto clipMax = clipMin;
@@ -404,8 +404,8 @@ inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> v
       float treeNodeHeight = ImGui::GetItemRectSize().y + style.ItemSpacing.y;
       ImGui::SameLine();
 
-      if (widgetIndex < widgetStates.size()) {
-        wasAnimating = (node && !widgetStates.at(widgetIndex).first) || (!node && widgetStates.at(widgetIndex).first);
+      if (widgetStates.contains(widgetID)) {
+        wasAnimating = (node && !widgetStates.at(widgetID).first) || (!node && widgetStates.at(widgetID).first);
       }
 
       if (!node && wasAnimating) {
@@ -490,16 +490,15 @@ inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> v
         nextAnimatedSize = treeNodeHeight + (style.ItemSpacing.y * 2.0F);
       }
 
-      if (widgetIndex >= widgetStates.size()) {
-        widgetStates.resize(widgetIndex + 1);
-        auto &widgetState = widgetStates.at(widgetIndex);
+      if (!widgetStates.contains(widgetID)) {
+        auto &widgetState = widgetStates[widgetID];
 
         widgetState.second.x = 0.0F;
         widgetState.second.y = animatedSize;
         widgetState.second.z = widgetState.second.y;
       }
 
-      auto &widgetState = widgetStates.at(widgetIndex);
+      auto &widgetState = widgetStates.at(widgetID);
       bool animating = false;
 
       if (node && !widgetState.first) { // Opening
@@ -543,7 +542,6 @@ inline auto DrawEntityEditor(flecs::entity entity, const Ref<Scene> &scene) -> v
       drawList->AddRectFilled(min, max, 0x0AFFFFFF, style.FrameRounding);
 
       ImGui::PopID();
-      widgetIndex++;
     }
   });
 
