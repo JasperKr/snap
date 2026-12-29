@@ -8,6 +8,8 @@ import material;
 import Geometry.Indirect.drawlists;
 import raytracing;
 
+import sampleDDGI;
+
 uniform Sampler2D.Handle DepthTexture;
 uniform Sampler2D.Handle NormalTexture;
 uniform Sampler2D.Handle AlbedoTexture;
@@ -164,20 +166,23 @@ FragmentOutput fragmentMain(float2 VertexCoords: TEXCOORD0) {
 
   probeInfo.irradiance *= INV_PI;
 
+  float3 ddgiIrradiance = SampleDDGI(worldPosition, normal);
+  probeInfo.irradiance = all(ddgiIrradiance > 0.0F) ? ddgiIrradiance : probeInfo.irradiance;
+
   if (!CameraData[0].SpecularEnabled()) {
     probeInfo.radiance *= 0.0;
     probeInfo.irradiance *= (1.0 - E) * albedo; // since we turn off specular, fully metallic objects will be black
     // to solve this, we multiply by albedo instead of diffuse
   } else {
 
-    if (material.perceptualRoughness < 0.05) {
-      bool hit = false;
-      float3 reflected = SampleReflection(worldPosition, reflectedRay, hit);
+    // if (material.perceptualRoughness < 0.05) {
+    //   bool hit = false;
+    //   float3 reflected = SampleReflection(worldPosition, reflectedRay, hit);
 
-      if (hit) {
-        probeInfo.radiance = reflected;
-      }
-    }
+    //   if (hit) {
+    //     probeInfo.radiance = reflected;
+    //   }
+    // }
 
     probeInfo.radiance *= E;
     probeInfo.irradiance *= (1.0 - E) * diffuse;

@@ -719,6 +719,12 @@ auto Editor::RenderSelectedObjectsOutline(const Graphics::GraphicsContext &conte
 auto DrawEditorGUI(const Ref<Scene> &scene) -> Error {
   CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().DrawGUI(*Graphics::GetCurrentGraphicsContext()));
 
+  if (ImGui::Begin("DDGI Texture Atlas Debugger")) {
+    // NOLINTNEXTLINE
+    ImGui::Image(reinterpret_cast<ImTextureID>(Renderer::RendererInstance.DDGIManager.RadianceAtlas.get()), ImGui::GetContentRegionAvail());
+  }
+  ImGui::End();
+
   if (ImGui::GetTextLineHeightWithSpacing() == 0) {
     return {};
   }

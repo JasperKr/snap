@@ -46,6 +46,7 @@ const std::unordered_map<ShaderKey, ShaderConfiguration> ShaderConfigurations = 
     {ShaderKey::Shadows_ClearHitFlags, {.path = "Scripting/Graphics/Shaders/Lighting/Shadows/clearHitFlags.slang"}},
 
     {ShaderKey::Clear, {.path = "Scripting/Graphics/Shaders/clear.slang"}},
+    {ShaderKey::IndirectCommand, {.path = "Scripting/Graphics/Shaders/indirectCommands.slang"}},
 
     {ShaderKey::RTAO, {.path = "Scripting/Graphics/Shaders/Lighting/AmbientOcclusion/rtao.slang"}},
     {ShaderKey::AO_Denoise, {.path = "Scripting/Graphics/Shaders/Lighting/AmbientOcclusion/denoiser.slang"}},
@@ -59,6 +60,10 @@ const std::unordered_map<ShaderKey, ShaderConfiguration> ShaderConfigurations = 
     {ShaderKey::TAA, {.path = "Scripting/Graphics/Shaders/PostProcessing/taa.slang"}},
 
     {ShaderKey::Outline, {.path = "Scripting/Graphics/Shaders/Editor/outline.slang"}},
+
+    {ShaderKey::ShadeSurfels, {.path = "Scripting/Graphics/Shaders/IBL/shadeSurfels.slang"}},
+    {ShaderKey::StoreSurfels, {.path = "Scripting/Graphics/Shaders/IBL/writeSurfelData.slang"}},
+    {ShaderKey::TraceProbes, {.path = "Scripting/Graphics/Shaders/IBL/traceProbes.slang"}},
 };
 
 auto ShaderManager::GetShader(ShaderKey shaderKey) -> Result<Ref<Graphics::Shader>> {

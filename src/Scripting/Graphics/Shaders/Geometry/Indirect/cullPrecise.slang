@@ -98,7 +98,7 @@ void amplificationMain(uint invocationID: SV_DispatchThreadID) {
     CullData data = mesh.ClusterCullData[localClusterIndex + range.x];
     Material material = mesh.GetMaterial();
 
-    float4x4 transform = mesh.GetTransform();
+    float4x4 transform = mesh.GetModelMatrix();
 
     var group = mesh.Groups[renderInfo.GroupIndex];
     float3 worldPos = mul(float4(group.center, 1.0), transform).xyz;

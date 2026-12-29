@@ -35,6 +35,7 @@ enum class ShaderKey : uint8_t {
   Shadows_ClearHitFlags,
 
   Clear,
+  IndirectCommand,
 
   RTAO,
   AO_Denoise,
@@ -49,6 +50,10 @@ enum class ShaderKey : uint8_t {
   TAA,
 
   Outline,
+
+  ShadeSurfels,
+  StoreSurfels,
+  TraceProbes,
 };
 
 struct ShaderConfiguration {

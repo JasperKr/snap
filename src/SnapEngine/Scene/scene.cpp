@@ -481,7 +481,6 @@ auto Scene::DrawTransparentModels(const GraphicsContext &context, Camera &camera
   auto materialBuffer = renderer.GetMaterialsBuffer();
 
   auto forward = CHECK_RES(manager.GetShader(Renderer::ShaderKey::TransparencyForward));
-  CHECK_ERR(UniformWriter::Send(forward, "DirectionalLightCount", renderer.GetSceneLightBuffers().DirectionalLightCount));
   CHECK_ERR(renderer.BindLightBuffers(context, forward));
   CHECK_ERR(forward->Send(context, "BlueNoiseTexture", renderer.GetBlueNoiseTexture()));
   CHECK_ERR(forward->Send(context, "SceneBVH", renderer.GetSceneTLAS()));

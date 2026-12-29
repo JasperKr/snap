@@ -366,7 +366,7 @@ while true do
     startupSequence[frameIndex]()
   end
 
-  probe:render()
+  -- probe:render()
   if snap.internal.fullscreen then
     camera:setDimensions(snap.graphics.getDimensions())
 

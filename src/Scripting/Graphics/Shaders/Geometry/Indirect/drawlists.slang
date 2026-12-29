@@ -130,7 +130,7 @@ public struct Mesh {
     return visible ? saturate(size.y) : 0.0f;
   }
 
-  public float4x4 GetTransform() { return ModelTransforms[TransformIndex].ModelMatrix; }
+  public float4x4 GetModelMatrix() { return ModelTransforms[TransformIndex].ModelMatrix; }
   public float4x4 GetNormalMatrix() { return ModelTransforms[TransformIndex].NormalMatrix; }
   public Material GetMaterial() { return Materials[MaterialIndex]; }
   public uint3 GetTriangle(uint index) {

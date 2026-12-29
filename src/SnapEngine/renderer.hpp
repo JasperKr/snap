@@ -14,6 +14,7 @@
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include "Renderer/bloomManager.hpp"
+#include "Renderer/ddgiManager.hpp"
 #include "Renderer/prefilterManager.hpp"
 #include "Renderer/shaderManager.hpp"
 #include "Renderer/volumeManager.hpp"
@@ -120,6 +121,26 @@ const std::vector<Graphics::BufferComponent> LightProbeBufferComponents = {
 
 const Graphics::BufferFormat LightProbeBufferFormat{LightProbeBufferComponents};
 
+struct IndirectConfig {
+  // numthreads(x, y, z)
+  Math::Uvec3 WorkgroupSize = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
+
+  // if you have a 1D dispatch on the x axis: (0, -1, -1);
+  // 2D dispatch: (0, 1, -1);
+  // you could flip stuff too, (1, -1, 0) would read idx 0 for the z size, and idx 1 for the x axis
+  // -1 defaults according to AxisDefaults;
+  Math::Ivec3 AxisMapping = {-2, -2, -2};
+
+  // Default size if no axis mapping is set. Meaning you can still do a varying x 8 x 16 dispatch or whatever.
+  Math::Uvec3 AxisDefaults = {1, 1, 1};
+
+  // Multiplier for the thread groups submitted per VARYING n, meaning defaults are NOT multiplied.
+  // This is BEFORE workgroup size division; 6 items, mul 4, group size 64 will still dispatch 1; 6 * 4 = 24, ceildiv(24, 64) = 1.
+  Math::Uvec3 AxisMultiplier = {1, 1, 1};
+
+  Ref<Graphics::Buffer> Counts;
+};
+
 struct Renderer {
   struct Lights {
     Ref<Graphics::StructuredBuffer> PointLightsBuffer;
@@ -143,6 +164,8 @@ struct Renderer {
 
   auto Initialize(Graphics::GraphicsContext &context) -> Error;
   void Deinitialize();
+
+  auto DispatchIndirect(const Graphics::GraphicsContext &context, const IndirectConfig &config) -> Error;
 
   auto GetNewMaterialIndex() -> Result<size_t>;
   auto BindLightBuffers(const Graphics::GraphicsContext &context, const Ref<Graphics::Shader> &shader) const -> Error;
@@ -224,6 +247,11 @@ struct Renderer {
 
   SceneGeometry Geometry;
   float LodThreshold = 0.00001;
+
+  // We cycle through indirect buffers to give more chances for concurrency
+  std::vector<Ref<Graphics::Buffer>> IndirectBuffers;
+
+  DDGIManager DDGIManager;
 
   auto InitializeMaterialBuffer(const Graphics::GraphicsContext &context, size_t initialSize) -> Error;
   auto InitializeLightBuffers(const Graphics::GraphicsContext &context) -> Error;

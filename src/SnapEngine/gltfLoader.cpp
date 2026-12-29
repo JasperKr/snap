@@ -1070,7 +1070,7 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
   auto vboCreateInfo = Graphics::BufferCreationInfo{
       .size = sizeof(VertexData) * info.Vertices.size(),
       .usage = (uint)VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = true,
       .persistentMapping = false,
@@ -1081,7 +1081,7 @@ inline auto LoadMesh(const Graphics::GraphicsContext &context, flecs::world *wor
   auto iboCreateInfo = Graphics::BufferCreationInfo{
       .size = sizeof(uint32_t) * info.Indices.size(),
       .usage = (uint)VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = true,
       .persistentMapping = false,

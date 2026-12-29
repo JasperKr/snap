@@ -4,9 +4,12 @@
 #include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/graphicsState.hpp"
+#include "Graphics/renderState.hpp"
 #include "Graphics/shader.hpp"
 #include "Graphics/texture.hpp"
+#include "Graphics/uniformWriter.hpp"
 #include "Modules/Helpers/utils.hpp"
+#include "Modules/Math/vector.hpp"
 #include "Modules/color.hpp"
 #include "Modules/error.hpp"
 #include "Modules/filesystem.hpp"
@@ -219,6 +222,7 @@ auto Renderer::BindLightBuffers(const Graphics::GraphicsContext &context, const 
   // }
 
   CHECK_ERR(shader->Send(context, "DirectionalLights", {SceneLightBuffers.DirectionalLightsBuffer, Graphics::StorageBuffer::read}));
+  CHECK_ERR(Graphics::UniformWriter::Send(shader, "DirectionalLightCount", SceneLightBuffers.DirectionalLightCount));
 
   return {};
 }
@@ -331,7 +335,62 @@ auto Renderer::Initialize(Graphics::GraphicsContext &context) -> Error {
   CHECK_ERR(VolumeManager.Initialize(context));
   CHECK_ERR(Geometry.Initialize(context));
 
+  const int IndirectBufferCount = 32;
+
+  IndirectBuffers.reserve(IndirectBufferCount);
+  Graphics::BufferCreationInfo indirectBufferInfo{
+      .size = 12,
+      .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .stagingBuffer = false,
+      .persistentMapping = false,
+      .debugName = "Indirect buffer",
+  };
+
+  for (int i = 0; i < IndirectBufferCount; i++) {
+    IndirectBuffers.emplace_back(CHECK_RES(Graphics::Buffer::Create(context, indirectBufferInfo)));
+  }
+
+  CHECK_ERR(DDGIManager.Initialize(context));
+
   initialized = true;
+  return {};
+}
+
+auto Renderer::DispatchIndirect(const Graphics::GraphicsContext &context, const IndirectConfig &config) -> Error {
+  if (config.WorkgroupSize.x == UINT32_MAX || config.WorkgroupSize.y == UINT32_MAX || config.WorkgroupSize.z == UINT32_MAX) {
+    return Error::Create("Invalid workgroup size");
+  }
+
+  if (config.AxisMapping.x >= 3 || config.AxisMapping.x < -1 || config.AxisMapping.y >= 3 || config.AxisMapping.y < -1 || config.AxisMapping.z >= 3 ||
+      config.AxisMapping.z < -1) {
+    return Error::Create("Invalid axis mapping");
+  }
+
+  if (config.AxisMultiplier.x == 0 || config.AxisMultiplier.y == 0 || config.AxisMultiplier.z == 0) {
+    return Error::Create("Invalid axis multiplier");
+  }
+
+  thread_local uint32_t currentIndirectBufferIndex = 0;
+  auto shader = Graphics::RenderState::GetShader();
+
+  auto indirect = CHECK_RES(ShaderManager.GetShader(ShaderKey::IndirectCommand));
+  Graphics::RenderState::SetShader(indirect);
+
+  CHECK_ERR(Graphics::UniformWriter::Send(indirect, "WorkgroupSize", config.WorkgroupSize));
+  CHECK_ERR(Graphics::UniformWriter::Send(indirect, "AxisMapping", config.AxisMapping));
+  CHECK_ERR(Graphics::UniformWriter::Send(indirect, "AxisDefaults", config.AxisDefaults));
+  CHECK_ERR(Graphics::UniformWriter::Send(indirect, "AxisMultiplier", config.AxisMultiplier));
+  CHECK_ERR(Graphics::UniformWriter::Send(indirect, "IndirectBufferIndex", 0U));
+  CHECK_ERR(indirect->Send(context, "Counts", {config.Counts, Graphics::StorageBuffer::read}));
+  CHECK_ERR(indirect->Send(context, "IndirectBuffer", {IndirectBuffers.at(currentIndirectBufferIndex), Graphics::StorageBuffer::write}));
+  CHECK_ERR(Graphics::Dispatch(context, Math::Uvec3(1)));
+
+  Graphics::RenderState::SetShader(shader);
+  CHECK_ERR(Graphics::DispatchIndirect(context, IndirectBuffers.at(currentIndirectBufferIndex), 0));
+
+  currentIndirectBufferIndex = (currentIndirectBufferIndex + 1) % IndirectBuffers.size();
+
   return {};
 }
 

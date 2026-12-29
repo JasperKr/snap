@@ -5,6 +5,7 @@ import pixel;
 import physicallyBased;
 
 import directionalLight;
+import constants;
 
 public struct Surfel {
   public float3 Position;
@@ -25,13 +26,12 @@ public struct Surfel {
 
   [mutating]
   public void OverrideDataWithIncomingLight(float3 IncomingLight) {
-    AlbedoMetallic = bit_cast<uint>(IncomingLight.x);
-    Normal = bit_cast<uint>(IncomingLight.y);
-    ViewDirection = bit_cast<uint>(IncomingLight.z);
+    EmissiveRoughnessReflectance = bit_cast<uint2>(IncomingLight.xy);
+    AlbedoMetallic = bit_cast<uint>(IncomingLight.z);
   }
 
   // Only valid after having shaded
-  public float3 ReadIncomingLight() { return float3(bit_cast<float>(AlbedoMetallic), bit_cast<float>(Normal), bit_cast<float>(ViewDirection)); }
+  public float3 ReadIncomingLight() { return float3(bit_cast<float2>(EmissiveRoughnessReflectance), bit_cast<float>(AlbedoMetallic)); }
 
   public __init(float3 position, half3 normal, half3 raydirection, half3 albedo, half metallic, half perceptualRoughness, half reflectance, half3 emissive,
                 uint probeIndex) {

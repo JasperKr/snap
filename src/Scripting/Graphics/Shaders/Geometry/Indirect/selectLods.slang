@@ -32,7 +32,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   NodeInfo itemData = NodeInfos[invocation];
 
   Mesh mesh = Meshes[itemData.MeshIndex];
-  float4x4 transform = mesh.GetTransform();
+  float4x4 transform = mesh.GetModelMatrix();
 
   var node = mesh.Nodes[itemData.NodeIndex];
   float3 worldPos = mul(float4(node.center, 1.0), transform).xyz;

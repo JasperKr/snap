@@ -10,6 +10,7 @@
 #include "Graphics/shader.hpp"
 #include "Graphics/snapshot.hpp"
 #include "Modules/Helpers/utils.hpp"
+#include "Modules/Math/vector.hpp"
 #include "Modules/error.hpp"
 #include "Modules/object.hpp"
 #include <cassert>

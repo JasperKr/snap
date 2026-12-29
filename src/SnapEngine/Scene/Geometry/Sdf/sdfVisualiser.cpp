@@ -32,6 +32,7 @@
 #include <public/tracy/Tracy.hpp>
 #include <variant>
 #include <vector>
+#include <vulkan/vulkan_core.h>
 
 namespace Engine {
 
@@ -170,7 +171,7 @@ auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
   auto vboCreateInfo = Graphics::BufferCreationInfo{
       .size = sizeof(Renderer::VertexData) * vertices.size(),
       .usage = (uint)VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = true,
       .persistentMapping = false,
@@ -181,7 +182,7 @@ auto SDFVisualiser::GenerateMesh(flecs::entity entity) -> Error {
   auto iboCreateInfo = Graphics::BufferCreationInfo{
       .size = sizeof(uint32_t) * mesh.indices.size(),
       .usage = (uint)VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = true,
       .persistentMapping = false,

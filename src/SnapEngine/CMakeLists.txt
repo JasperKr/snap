@@ -72,6 +72,7 @@ add_library(SnapEngine
   Renderer/bloomManager.cpp
   Renderer/shaderManager.cpp
   Renderer/volumeManager.cpp
+  Renderer/ddgiManager.cpp
 
   # Wrappers
   Wrap/wrap_scene.cpp

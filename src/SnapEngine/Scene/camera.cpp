@@ -331,6 +331,10 @@ auto Camera::ApplyLightProbes(const Graphics::GraphicsContext &context, Scene &s
   CHECK_ERR(shader->Send(context, "Materials", {Renderer::RendererInstance.GetMaterialsBuffer()->GetBuffer(), StorageBuffer::read}));
   CHECK_ERR(shader->Send(context, "SceneBVH", Renderer::RendererInstance.GetSceneTLAS()));
 
+  CHECK_ERR(shader->Send(context, "DDGIRadiance", Renderer::RendererInstance.DDGIManager.RadianceAtlas));
+  CHECK_ERR(shader->Send(context, "DDGIDepth", Renderer::RendererInstance.DDGIManager.DepthAtlas));
+  CHECK_ERR(shader->Send(context, "Cascades", {Renderer::RendererInstance.DDGIManager.CascadeBuffer, StorageBuffer::read}));
+
   CHECK_ERR(Renderer::DrawFullScreen(context));
 
   Graphics::RenderState::PopDebugMarker();
@@ -493,7 +497,6 @@ auto Camera::ApplyVolumetricLighting(const Graphics::GraphicsContext &context) -
 
   auto volumetricLightingShader = CHECK_RES(shaderManager.GetShader(Renderer::ShaderKey::VolumetricLighting));
   CHECK_ERR(volumetricLightingShader->Send(context, "CameraData", {GetBuffer(), Graphics::StorageBuffer::read}));
-  CHECK_ERR(UniformWriter::Send(volumetricLightingShader, "DirectionalLightCount", renderer.GetSceneLightBuffers().DirectionalLightCount));
   CHECK_ERR(UniformWriter::Send(volumetricLightingShader, "PixelOffset", offset));
 
   CHECK_ERR(volumetricLightingShader->Send(context, "OutputTexture", {textures.VolumetricLighting, StorageTexture::write}));
@@ -553,9 +556,6 @@ auto Camera::ApplyLighting(const Graphics::GraphicsContext &context, Scene &scen
   };
 
   CHECK_ERR(sendInfo(lightingShader));
-
-  CHECK_ERR(UniformWriter::Send(lightingShader, "DirectionalLightCount", renderer.GetSceneLightBuffers().DirectionalLightCount));
-
   CHECK_ERR(renderer.BindLightBuffers(context, lightingShader));
 
   ERR_ASSERT(CHECK_RES(Renderer::GlobalRenderTargetManager.ReleaseRendertargets(
@@ -712,6 +712,8 @@ auto Camera::Render(const Graphics::GraphicsContext &context, Scene &scene, cons
 
   CHECK_ERR(scene.RunPreRenderCommands(context));
   CHECK_ERR(scene.PrepareDrawLists(context, frustum, *this, drawList));
+
+  CHECK_ERR(Renderer::RendererInstance.DDGIManager.Update(context));
 
   Graphics::RenderState::PushDebugMarker("Draw Models");
 

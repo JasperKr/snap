@@ -1,7 +1,7 @@
 #pragma once
 
+#include "Graphics/buffer.hpp"
 #include "Graphics/graphicsContext.hpp"
-#include "Graphics/renderState.hpp"
 #include "Graphics/texture.hpp"
 #include "Modules/Math/vector.hpp"
 #include "Modules/error.hpp"
@@ -10,51 +10,53 @@
 #include <cstdint>
 #include <vector>
 #include <vulkan/vulkan_core.h>
-namespace Renderer {
+
+namespace Engine::Renderer {
 
 struct DDGICascade {
   std::vector<DDGIProbe> Probes;
-  Math::Uvec3 Resolution{};
-  Math::Vec3 Size;
+  Ref<Graphics::Buffer> ProbeBuffer;
   Math::Vec3 Position;
+  Math::Vec3 Size;
+};
+
+struct GPU_DDGICascade {
+  Math::Vec3 Position;
+  uint padding0{};
+
+  Math::Vec3 Size;
+  uint padding1{};
+
+  Math::Uvec2 ProbeBuffer{};
+  Math::Uvec2 padding2{};
 };
 
 struct DDGIManager {
-  static constexpr uint32_t ProbeTextureResolution = 16U;
+  static constexpr uint32_t ProbeDepthResolution = 16U;
+  static constexpr uint32_t ProbeIrradianceResolution = 9U;
   static constexpr uint32_t ProbesPerCascadeAxis = 16; // sqrt(16 ^ 3) = 64, meaning we can nicely fit all probes onto the atlas.
   static constexpr uint32_t ProbesPerCascade = ProbesPerCascadeAxis * ProbesPerCascadeAxis * ProbesPerCascadeAxis;
-  static constexpr uint32_t TextureResolution = 64 * ProbeTextureResolution; // sqrt of ProbesPerCascade, std::sqrt is not constexpr in C++ 23.
+
+  static constexpr uint32_t ProbesPerTextureAxis = 64; // sqrt of ProbesPerCascade, std::sqrt is not constexpr in C++ 23.
+  static constexpr uint32_t DepthResolution = ProbesPerTextureAxis * ProbeDepthResolution;
+  static constexpr uint32_t IrradianceResolution = ProbesPerTextureAxis * ProbeIrradianceResolution;
+
   static constexpr uint32_t CascadeCount = 8;
-  Ref<Graphics::Texture> TextureAtlas;
+  static constexpr uint32_t SurfelStructureSize = 32;
+
+  float UpdateRate = 0.95F;
+
+  Ref<Graphics::Texture> RadianceAtlas;
+  Ref<Graphics::Texture> DepthAtlas;
+  Ref<Graphics::Buffer> Surfels;
+  Ref<Graphics::Buffer> SurfelCount;
+
   std::vector<DDGICascade> Cascades;
+  Ref<Graphics::Buffer> CascadeBuffer;
 
-  auto Initialize(const Graphics::GraphicsContext &context) -> Error {
-    Graphics::TextureCreationInfo info{
-        .size = VkExtent3D(TextureResolution, TextureResolution, 1),
-        .arrayLayers = CascadeCount,
-        .format = VK_FORMAT_E5B9G9R9_UFLOAT_PACK32,
-        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,
-        .textureType = Graphics::TextureType::DEFAULT,
-    };
+  auto Initialize(const Graphics::GraphicsContext &context) -> Error;
 
-    TextureAtlas = CHECK_RES(Graphics::Texture::Create(context, info));
-    Cascades.resize(CascadeCount);
-
-    uint32_t cascadeIndex = 0U;
-    for (auto &cascade : Cascades) {
-      cascade.Resolution = Math::Uvec3(ProbesPerCascadeAxis);
-      cascade.Size = Math::Vec3(float(1U << cascadeIndex));
-      cascade.Position = -cascade.Size / 2.0F; // Temporary
-
-      cascadeIndex++;
-    }
-
-    return {};
-  }
-
-  auto Update(const Graphics::GraphicsContext &context) -> Error {
-    // Graphics::RenderState::SetShader();
-  }
+  auto Update(const Graphics::GraphicsContext &context) const -> Error;
 };
 
-} // namespace Renderer
+} // namespace Engine::Renderer

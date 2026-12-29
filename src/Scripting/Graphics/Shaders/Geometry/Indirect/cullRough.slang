@@ -29,7 +29,7 @@ void computeMain(uint invocation: SV_DispatchThreadID) {
   Material material = mesh.GetMaterial();
   uint bufferIdx = GetBufferIndex(CameraData[0].ForceOpaque() ? AlphaMode.Opaque : material.alphaMode, material.cullMode);
 #endif
-  float4x4 transform = mesh.GetTransform();
+  float4x4 transform = mesh.GetModelMatrix();
   float3 viewPos = CameraData[0].WorldToView(mesh.Bounds.xyz);
 
   bool visible = mesh.CalculateScreenSpaceArea(viewPos) > 0.0f;
