@@ -719,7 +719,8 @@ auto Editor::RenderSelectedObjectsOutline(const Graphics::GraphicsContext &conte
 auto DrawEditorGUI(const Ref<Scene> &scene) -> Error {
   CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().DrawGUI(*Graphics::GetCurrentGraphicsContext()));
 
-  if (ImGui::Begin("DDGI Texture Atlas Debugger")) {
+  if (ImGui::Begin("DDGI Debugger")) {
+    ImGui::DragFloat("Persistence", &Renderer::RendererInstance.DDGIManager.UpdateRate, 0.01, 0.0F, 1.0F);
     // NOLINTNEXTLINE
     ImGui::Image(reinterpret_cast<ImTextureID>(Renderer::RendererInstance.DDGIManager.RadianceAtlas.get()), ImGui::GetContentRegionAvail());
   }

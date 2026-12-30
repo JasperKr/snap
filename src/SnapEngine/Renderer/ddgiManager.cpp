@@ -1,6 +1,8 @@
 #include "ddgiManager.hpp"
+#include "Editor/graphicsDebugTools.hpp"
 #include "Graphics/buffer.hpp"
 #include "Graphics/draw.hpp"
+#include "Graphics/graphics.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/renderState.hpp"
 #include "Graphics/shader.hpp"
@@ -13,6 +15,7 @@
 #include "Renderer/shaderManager.hpp"
 #include "renderer.hpp"
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <string>
 #include <vector>
@@ -24,7 +27,7 @@ auto DDGIManager::Initialize(const Graphics::GraphicsContext &context) -> Error 
   Graphics::TextureCreationInfo atlasInfo{
       .size = VkExtent3D(IrradianceResolution, IrradianceResolution, 1),
       .arrayLayers = CascadeCount,
-      .format = VK_FORMAT_E5B9G9R9_UFLOAT_PACK32,
+      .format = VK_FORMAT_B10G11R11_UFLOAT_PACK32,
       .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,
       .textureType = Graphics::TextureType::ARRAY,
   };
@@ -36,7 +39,7 @@ auto DDGIManager::Initialize(const Graphics::GraphicsContext &context) -> Error 
   DepthAtlas = CHECK_RES(Graphics::Texture::Create(context, atlasInfo));
 
   Graphics::BufferCreationInfo surfelInfo{
-      .size = SurfelStructureSize * 1024L * 512L, // 16MB of surfel data; ~520k surfels.
+      .size = SurfelStructureSize * 1024L * 1024L, // 16MB of surfel data; ~520k surfels.
       .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
@@ -45,9 +48,20 @@ auto DDGIManager::Initialize(const Graphics::GraphicsContext &context) -> Error 
   };
   Surfels = CHECK_RES(Graphics::Buffer::Create(context, surfelInfo));
 
+  Graphics::BufferCreationInfo surfelIndicesInfo{
+      .size = 32L * ProbesPerCascade * CascadeCount,
+      .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT,
+      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .stagingBuffer = false,
+      .persistentMapping = false,
+      .debugName = "Surfel buffer",
+  };
+
+  ProbeSurfelIndices = CHECK_RES(Graphics::Buffer::Create(context, surfelIndicesInfo));
+
   Graphics::BufferCreationInfo surfelCountInfo{
       .size = 4,
-      .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT,
+      .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT,
       .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
       .stagingBuffer = false,
       .persistentMapping = false,
@@ -86,36 +100,39 @@ auto DDGIManager::Initialize(const Graphics::GraphicsContext &context) -> Error 
     }
   }
 
+  std::vector<DDGIProbe> finalInitialProbeData;
+  finalInitialProbeData.reserve(ProbesPerCascade * CascadeCount); // NOLINT
+
   uint32_t cascadeIndex = 0U;
   for (auto &cascade : Cascades) {
     for (auto &probe : initialProbeData) {
       probe.WriteAtlasCascade(cascadeIndex);
     }
 
-    cascade.Size = Math::Vec3(float(1U << cascadeIndex) * 16.0F);
+    cascade.Size = Math::Vec3(float(1U << cascadeIndex) * 32.0F);
     cascade.Position = -cascade.Size / 2.0F; // Temporary
-
-    Graphics::BufferCreationInfo probeInfo{
-        .size = sizeof(DDGIProbe) * ProbesPerCascade,
-        .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT,
-        .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        .stagingBuffer = false,
-        .persistentMapping = false,
-        .debugName = "Cascade #" + std::to_string(cascadeIndex) + " Probe buffer",
-        // NOLINTNEXTLINE
-        .initialData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(initialProbeData.data()), initialProbeData.size() * sizeof(DDGIProbe)),
-    };
-    cascade.ProbeBuffer = CHECK_RES(Graphics::Buffer::Create(context, probeInfo));
-    auto address = CHECK_RES(cascade.ProbeBuffer->GetAddress(context, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
 
     gpuCascades.at(cascadeIndex) = GPU_DDGICascade{
         .Position = cascade.Position,
         .Size = cascade.Size,
-        .ProbeBuffer = Math::Uvec2(address),
     };
 
     cascadeIndex++;
+
+    finalInitialProbeData.append_range(initialProbeData);
   }
+
+  Graphics::BufferCreationInfo probeInfo{
+      .size = sizeof(DDGIProbe) * ProbesPerCascade * CascadeCount,
+      .usage = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT,
+      .properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+      .stagingBuffer = false,
+      .persistentMapping = false,
+      .debugName = "Probe buffer",
+      // NOLINTNEXTLINE
+      .initialData = std::span<uint8_t>(reinterpret_cast<uint8_t *>(finalInitialProbeData.data()), finalInitialProbeData.size() * sizeof(DDGIProbe)),
+  };
+  ProbeBuffer = CHECK_RES(Graphics::Buffer::Create(context, probeInfo));
 
   Graphics::BufferCreationInfo cascadeInfo{
       .size = sizeof(GPU_DDGICascade) * CascadeCount,
@@ -138,27 +155,30 @@ auto DDGIManager::Update(const Graphics::GraphicsContext &context) const -> Erro
   Graphics::RenderState::SetShader(trace);
 
   CHECK_ERR(SurfelCount->Clear(context, 0));
+
   CHECK_ERR(trace->Send(context, "Meshes", {RendererInstance.MeshBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(trace->Send(context, "Materials", {RendererInstance.GetMaterialsBuffer()->GetBuffer(), Graphics::StorageBuffer::read}));
   CHECK_ERR(trace->Send(context, "ModelTransforms", {RendererInstance.GetModelTransformsBuffer()->GetBuffer(), Graphics::StorageBuffer::read}));
   CHECK_ERR(trace->Send(context, "Surfels", {Surfels, Graphics::StorageBuffer::write}));
   CHECK_ERR(trace->Send(context, "SurfelCount", {SurfelCount, Graphics::StorageBuffer::readwrite}));
+  CHECK_ERR(trace->Send(context, "ProbeSurfelIndices", {ProbeSurfelIndices, Graphics::StorageBuffer::readwrite}));
   CHECK_ERR(trace->Send(context, "Cascades", {CascadeBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(trace->Send(context, "SceneBVH", RendererInstance.SceneTLAS));
+  CHECK_ERR(trace->Send(context, "DDGIProbes", {ProbeBuffer, Graphics::StorageBuffer::readwrite}));
   CHECK_ERR(Graphics::UniformWriter::Send(trace, "FrameRandomState", (uint32_t)Math::Random(0L, UINT32_MAX)));
   CHECK_ERR(RendererInstance.BindLightBuffers(context, trace));
 
-  CHECK_ERR(Graphics::DispatchWithin(context, Math::Uvec3(CascadeCount * 16, 16, 16)));
+  CHECK_ERR(Graphics::DispatchWithin(context, Math::Uvec3(CascadeCount * ProbesPerCascadeAxis * 32, ProbesPerCascadeAxis, ProbesPerCascadeAxis)));
 
   auto shade = CHECK_RES(manager.GetShader(ShaderKey::ShadeSurfels));
 
   CHECK_ERR(shade->Send(context, "Surfels", {Surfels, Graphics::StorageBuffer::readwrite}));
-  CHECK_ERR(shade->Send(context, "SurfelCount", {SurfelCount, Graphics::StorageBuffer::readwrite}));
+  CHECK_ERR(shade->Send(context, "SurfelCount", {SurfelCount, Graphics::StorageBuffer::read}));
   CHECK_ERR(shade->Send(context, "SceneBVH", RendererInstance.SceneTLAS));
   CHECK_ERR(shade->Send(context, "DDGIRadiance", RendererInstance.DDGIManager.RadianceAtlas));
   CHECK_ERR(shade->Send(context, "DDGIDepth", RendererInstance.DDGIManager.DepthAtlas));
   CHECK_ERR(shade->Send(context, "Cascades", {RendererInstance.DDGIManager.CascadeBuffer, Graphics::StorageBuffer::read}));
-
+  CHECK_ERR(shade->Send(context, "DDGIProbes", {ProbeBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(RendererInstance.BindLightBuffers(context, shade));
 
   // CHECK_ERR(DebugTools::ReadbackDebugger::GetInstance().Readback(
@@ -180,17 +200,20 @@ auto DDGIManager::Update(const Graphics::GraphicsContext &context) const -> Erro
 
   CHECK_ERR(Graphics::UniformWriter::Send(store, "UpdateRate", UpdateRate));
   CHECK_ERR(store->Send(context, "Surfels", {Surfels, Graphics::StorageBuffer::read}));
-  CHECK_ERR(store->Send(context, "SurfelCount", {SurfelCount, Graphics::StorageBuffer::read}));
+  // CHECK_ERR(store->Send(context, "SurfelCount", {SurfelCount, Graphics::StorageBuffer::read}));
   CHECK_ERR(store->Send(context, "Cascades", {CascadeBuffer, Graphics::StorageBuffer::read}));
   CHECK_ERR(store->Send(context, "ProbeRadiance", {RadianceAtlas, Graphics::StorageTexture::readwrite}));
   CHECK_ERR(store->Send(context, "ProbeDepth", {DepthAtlas, Graphics::StorageTexture::readwrite}));
+  CHECK_ERR(store->Send(context, "ProbeSurfelIndices", {ProbeSurfelIndices, Graphics::StorageBuffer::read}));
+  CHECK_ERR(store->Send(context, "DDGIProbes", {ProbeBuffer, Graphics::StorageBuffer::read}));
 
   Graphics::RenderState::SetShader(store);
-  CHECK_ERR(RendererInstance.DispatchIndirect(context, IndirectConfig{
-                                                           .WorkgroupSize = {1, 8, 8},
-                                                           .AxisMapping = {0, -1, -1},
-                                                           .Counts = SurfelCount,
-                                                       }));
+  // CHECK_ERR(RendererInstance.DispatchIndirect(context, IndirectConfig{
+  //                                                          .WorkgroupSize = {1, 8, 8},
+  //                                                          .AxisMapping = {0, -1, -1},
+  //                                                          .Counts = SurfelCount,
+  //                                                      }));
+  CHECK_ERR(Graphics::DispatchWithin(context, Math::Uvec3(CascadeCount * ProbesPerCascade, ProbeDepthResolution, ProbeDepthResolution)));
 
   return {};
 }

@@ -26,9 +26,6 @@ struct GPU_DDGICascade {
 
   Math::Vec3 Size;
   uint padding1{};
-
-  Math::Uvec2 ProbeBuffer{};
-  Math::Uvec2 padding2{};
 };
 
 struct DDGIManager {
@@ -50,6 +47,8 @@ struct DDGIManager {
   Ref<Graphics::Texture> DepthAtlas;
   Ref<Graphics::Buffer> Surfels;
   Ref<Graphics::Buffer> SurfelCount;
+  Ref<Graphics::Buffer> ProbeSurfelIndices;
+  Ref<Graphics::Buffer> ProbeBuffer;
 
   std::vector<DDGICascade> Cascades;
   Ref<Graphics::Buffer> CascadeBuffer;

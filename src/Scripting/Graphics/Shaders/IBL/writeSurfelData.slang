@@ -5,64 +5,79 @@ import helpers;
 
 uniform float UpdateRate;
 uniform StructuredBuffer<Surfel>.Handle Surfels;
-uniform StructuredBuffer<uint>.Handle SurfelCount;
 uniform StructuredBuffer<Cascade>.Handle Cascades;
 uniform RWTexture2DArray<float3>.Handle ProbeRadiance;
 uniform RWTexture2DArray<float2>.Handle ProbeDepth;
+uniform StructuredBuffer<uint>.Handle ProbeSurfelIndices;
+uniform StructuredBuffer<Probe>.Handle DDGIProbes;
 
-// Compute dispatches get 32-bit count on the x axis, while y,z are both 16-bit
-// Thus we use a nx8x8 dispatch, instead of 8x8xn
+// Executed as cascadeCount*probesInCascade x 16 x 16
 [shader("compute")]
 [numthreads(1, 8, 8)]
 void computeMain(uint3 dispatch: SV_DispatchThreadID) {
-  uint count = SurfelCount[0];
+  uint cascadeIndex = dispatch.x / (16U * 16U * 16U);
+  uint probeIndex = dispatch.x % (16U * 16U * 16U);
+  uint3 localDispatch = uint3(probeIndex.x, probeIndex.x / 16U, probeIndex.x / (16U * 16U)) % 16U;
+  uint globalProbeIndex = probeIndex + cascadeIndex * (16U * 16U * 16U);
 
-  if (dispatch.x >= count) {
+  if (cascadeIndex != 0) {
+    if (all(localDispatch >= 4) && all(localDispatch < 12)) {
+      return;
+    }
+  }
+
+  if (cascadeIndex >= 8) {
     return;
   }
 
-  Surfel surfel = Surfels[dispatch.x];
-  uint probeIndexWithCascade = surfel.GetProbeIndex();
-  uint cascadeIndex = (probeIndexWithCascade >> 12U) & 0x7U;
-  uint probeIndex = probeIndexWithCascade & 0xFFFU;
-
-  uint3 probeGridPosition = uint3(probeIndex % 16, (probeIndex / 16) % 16, probeIndex / (16 * 16));
-
   Cascade cascade = Cascades[cascadeIndex];
-  Probe probe = cascade.Probes[probeIndex];
-  float3 position = cascade.Position + cascade.Size * float3(probeGridPosition) * (1.0F / float3(cascade.Resolution));
-
-  float dist = distance(position, surfel.Position);
-  dist = saturate(dist / 1000.0F); // We store to R16_Unorm; since 1000.0F is the ray TMax we can more optimally store it this way.
-
-  float3 probeToSurfel = normalize(surfel.Position - position);
-
-  uint2 baseTextureCoords = dispatch.yz * 2;
-  float multiplier = 1.0 - UpdateRate;
+  Probe probe = DDGIProbes[globalProbeIndex];
+  float3 position = cascade.Position + cascade.Size * float3(localDispatch) / float3(cascade.Resolution);
   uint2 atlasCoords = probe.GetAltasCoords().xy;
+  float multiplier = 1.0 - UpdateRate;
 
-  float3 incoming = surfel.ReadIncomingLight();
+  if (cascadeIndex != probe.GetAltasCoords().z) {
+    return;
+  }
 
-  for (uint x = 0; x < 2; x++) {
-    for (uint y = 0; y < 2; y++) {
-      uint2 baseCoords = baseTextureCoords + uint2(x, y);
-      float2 uvs = float2(baseCoords) * 0.0625F; // (1 / 16)
-      uint2 depthCoords = baseCoords + atlasCoords * 16;
+  float2 uvs = (float2(dispatch.yz) + 0.5F) / 16.0F;
+  uint2 depthCoords = dispatch.yz + atlasCoords * 16;
+
+  float2 previousDist = ProbeDepth.Load(uint3(depthCoords, cascadeIndex));
+  float2 currentDist = float2(0.0F);
+  float currentWeight = 0.0F;
+  for (int i = 0; i < clamp(probe.SurfelCount, 0, 32); i++) {
+    Surfel surfel = Surfels[ProbeSurfelIndices[globalProbeIndex * 32 + i]];
+    float3 probeToSurfel = normalize(surfel.Position - position);
+
+    float influence = max(0.0F, dot(probeToSurfel, DecodeOctahedron(uvs)));
+    float dist = saturate(distance(position, surfel.Position) / 1000.0F);
+    currentDist += float2(dist, dist * dist) * influence;
+    currentWeight += influence;
+  }
+  previousDist = lerp(previousDist, currentDist / max(0.001, currentWeight), multiplier);
+  ProbeDepth.Store(uint3(depthCoords, cascadeIndex), previousDist);
+
+  if (all(dispatch.yz < 9)) {
+    float2 uvs = (float2(dispatch.yz) + 0.5F) / 9.0F;
+    uint2 textureCoords = dispatch.yz + atlasCoords * 9;
+
+    float3 previousIncoming = ProbeRadiance.Load(uint3(textureCoords, cascadeIndex));
+    float3 currentIncoming = float3(0.0F);
+    float currentWeight = 0.0F;
+    for (int i = 0; i < clamp(probe.SurfelCount, 0, 32); i++) {
+      Surfel surfel = Surfels[ProbeSurfelIndices[globalProbeIndex * 32 + i]];
+      float3 probeToSurfel = normalize(surfel.Position - position);
 
       float influence = max(0.0F, dot(probeToSurfel, DecodeOctahedron(uvs)));
+      float3 incoming = surfel.ReadIncomingLight();
 
-      float2 previousDist = ProbeDepth.Load(uint3(depthCoords, cascadeIndex));
-      ProbeDepth.Store(uint3(depthCoords, cascadeIndex), lerp(previousDist, float2(dist, dist * dist), multiplier * influence));
-
-      if (all(baseCoords < 9)) {
-        float2 uvs = float2(baseCoords) / 9.0F;
-        uint2 textureCoords = baseCoords + atlasCoords * 9;
-
-        influence = max(0.0F, dot(probeToSurfel, DecodeOctahedron(uvs)));
-
-        float3 previousIncoming = ProbeRadiance.Load(uint3(textureCoords, cascadeIndex));
-        ProbeRadiance.Store(uint3(textureCoords, cascadeIndex), lerp(previousIncoming, incoming, multiplier * influence));
-      }
+      currentIncoming += incoming * influence;
+      currentWeight += influence;
     }
+
+    currentIncoming /= max(0.001, currentWeight);
+    previousIncoming = lerp(previousIncoming, currentIncoming, multiplier);
+    ProbeRadiance.Store(uint3(textureCoords, cascadeIndex), previousIncoming);
   }
 }

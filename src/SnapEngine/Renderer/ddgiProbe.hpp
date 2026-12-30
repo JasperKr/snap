@@ -7,6 +7,8 @@ namespace Engine::Renderer {
 struct DDGIProbe {
   uint32_t Index;       // 12-bit index, active
   uint32_t AtlasOffset; // 6-bit x, 6-bit y, 3-bit cascade
+  uint32_t padding0;
+  uint32_t SurfelCount;
 
   auto WriteAtlasOffset(Math::Uvec2 position) -> void {
     AtlasOffset = position.x & 0x3FU;

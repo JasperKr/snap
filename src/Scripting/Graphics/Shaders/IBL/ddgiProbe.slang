@@ -8,15 +8,16 @@ public struct Cascade {
 
   public float3 Size;
   uint padding1;
-
-  public StructuredBuffer<Probe>.Handle Probes;
-  uint2 padding2;
 }
 
 public struct Probe {
   public uint Index;      // 12-bit index, active
   public uint AtlasIndex; // 6-bit x, 6-bit y, 3-bit cascade
+  uint padding0;
+  public uint SurfelCount;
 
+  public uint GetIndex() { return Index & 0xFFFU; }
+  public bool GetIsActive() { return (Index & 0x1000U) != 0U; }
   public uint3 GetAltasCoords() {
     uint x = AtlasIndex & 0x3FU;
     uint y = (AtlasIndex >> 6U) & 0x3FU;
@@ -24,7 +25,4 @@ public struct Probe {
 
     return uint3(x, y, cascade);
   }
-
-  public uint GetIndex() { return Index & 0xFFFU; }
-  public bool GetIsActive() { return (Index & 0x1000U) != 0U; }
 };

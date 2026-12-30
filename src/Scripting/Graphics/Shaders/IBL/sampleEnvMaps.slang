@@ -43,7 +43,7 @@ struct LightProbeSampleInfo {
 // TODO: Volume texture for the world, storing an index and count into
 // a list of indices for probes that influence that cell, and then sample the probes in the shader
 uniform int LightProbeCount;
-uniform StructuredBuffer<LightProbe>.Handle Probes;
+uniform StructuredBuffer<LightProbe>.Handle LightProbes;
 
 uniform Sampler2DArray<float3>.Handle SpecularTextures;
 uniform Sampler2DArray<float3>.Handle IrradianceTextures;
@@ -51,7 +51,7 @@ uniform Sampler2D<float2>.Handle AmbientOcclusionTexture;
 
 LightProbeSampleInfo SampleLightProbe(int probeIndex, float3 worldPosition, float3 normal, float3 reflectedRay, float perceptualRoughness) {
   float influence = 1.0;
-  LightProbe probe = Probes[probeIndex];
+  LightProbe probe = LightProbes[probeIndex];
 
   float signedDistMax = sdSphere(probe.position, probe.radius, worldPosition);
   if (signedDistMax > 0.0)
@@ -166,8 +166,7 @@ FragmentOutput fragmentMain(float2 VertexCoords: TEXCOORD0) {
 
   probeInfo.irradiance *= INV_PI;
 
-  float3 ddgiIrradiance = SampleDDGI(worldPosition, normal);
-  probeInfo.irradiance = all(ddgiIrradiance > 0.0F) ? ddgiIrradiance : probeInfo.irradiance;
+  probeInfo.irradiance = SampleDDGI(worldPosition, normal);
 
   if (!CameraData[0].SpecularEnabled()) {
     probeInfo.radiance *= 0.0;

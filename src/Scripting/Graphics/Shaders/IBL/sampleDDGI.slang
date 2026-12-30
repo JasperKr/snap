@@ -4,9 +4,10 @@ import ddgiProbe;
 import helpers;
 import constants;
 
-uniform Sampler2DArray<float3>.Handle DDGIRadiance;
-uniform Sampler2DArray<float2>.Handle DDGIDepth;
+uniform Texture2DArray<float3>.Handle DDGIRadiance;
+uniform Texture2DArray<float2>.Handle DDGIDepth;
 uniform StructuredBuffer<Cascade>.Handle Cascades;
+uniform StructuredBuffer<Probe>.Handle DDGIProbes;
 
 bool IsWithinAABB(float3 position, float3 aabbMin, float3 aabbMax) { return all(position > aabbMin) && all(position < aabbMax); }
 
@@ -47,7 +48,7 @@ public float3 SampleDDGI(float3 position, float3 normal) {
 
   var cascade = Cascades[cascadeIndex];
   float3 probeOffset = cascade.Size / 16.0F;
-  uint3 probeGridPosition = (uint3)floor(rootPosition / cascade.Size * 16.0F);
+  uint3 probeGridPosition = clamp((uint3)floor(rootPosition / cascade.Size * 16.0F), 0, 14);
   float2 uvs = EncodeOctahedron(normal);
 
   uint3 currentSample = uint3(0);
@@ -68,8 +69,9 @@ public float3 SampleDDGI(float3 position, float3 normal) {
 
         uint3 gridPosition = probeGridPosition + currentSample;
         uint probeIndex = gridPosition.x + gridPosition.y * 16U + gridPosition.z * 16U * 16U;
+        uint globalProbeIndex = probeIndex + cascadeIndex * (16U * 16U * 16U);
 
-        var probe = cascade.Probes[probeIndex];
+        var probe = DDGIProbes[globalProbeIndex];
         uint3 atlasCoords = probe.GetAltasCoords();
         uint3 depthCoords = uint3(atlasCoords.xy * 16 + (uint2)floor(uvs * 16.0F), atlasCoords.z);
         uint3 irradianceCoords = uint3(atlasCoords.xy * 9 + (uint2)floor(uvs * 9.0F), atlasCoords.z);
@@ -93,7 +95,6 @@ public float3 SampleDDGI(float3 position, float3 normal) {
 
   incomingLight /= max(totalWeight, 0.0001);
   incomingLight *= incomingLight;
-  incomingLight *= INV_PI;
 
   return incomingLight;
 }

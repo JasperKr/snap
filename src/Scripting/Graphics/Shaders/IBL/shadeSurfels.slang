@@ -12,17 +12,17 @@ uniform StructuredBuffer<uint>.Handle SurfelCount;
 void computeMain(uint index: SV_DispatchThreadID) {
   uint count = SurfelCount[0];
 
-  if (index > count) {
+  if (index >= count) {
     return;
   }
 
-  var surfel = Surfels[index];
-  uint rngIndex = index * 9831U;
+  Surfel surfel = Surfels[index];
+  uint rngState = index;
+  float3 incoming = surfel.Shade(rngState);
+  incoming += max(0.0, SampleDDGI(surfel.Position, surfel.GetNormal()) * ComputeDiffuseColor(surfel.GetAlbedo(), surfel.GetMetallic()));
+  incoming += max(0.0, surfel.GetEmissive());
 
-  float3 incoming = surfel.Shade(rngIndex);
-  incoming += SampleDDGI(surfel.Position, surfel.GetNormal()) * ComputeDiffuseColor(surfel.GetAlbedo(), surfel.GetMetallic());
-  incoming += surfel.GetEmissive();
-  surfel.OverrideDataWithIncomingLight(incoming);
-
-  Surfels[index] = surfel;
+  Surfels[index].EmissiveRoughnessReflectance = asuint(incoming.xy);
+  Surfels[index].AlbedoMetallic = asuint(incoming.z);
+  Surfels[index].Normal = 0;
 }

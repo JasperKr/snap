@@ -318,7 +318,7 @@ auto Camera::ApplyLightProbes(const Graphics::GraphicsContext &context, Scene &s
   CHECK_ERR(shader->Send(context, "IrradianceTextures", prefilterManager.GetIrradianceMaps()));
   CHECK_ERR(shader->Send(context, "SpecularTextures", prefilterManager.GetRadianceMaps()));
 
-  CHECK_ERR(shader->Send(context, "Probes", {Renderer::RendererInstance.GetLightProbeBuffer(), Graphics::StorageTexture::read}));
+  CHECK_ERR(shader->Send(context, "LightProbes", {Renderer::RendererInstance.GetLightProbeBuffer(), Graphics::StorageTexture::read}));
 
   CHECK_ERR(Graphics::UniformWriter::Send(shader, "LightProbeCount", static_cast<uint32_t>(VisibleProbeCount)));
 
@@ -334,6 +334,7 @@ auto Camera::ApplyLightProbes(const Graphics::GraphicsContext &context, Scene &s
   CHECK_ERR(shader->Send(context, "DDGIRadiance", Renderer::RendererInstance.DDGIManager.RadianceAtlas));
   CHECK_ERR(shader->Send(context, "DDGIDepth", Renderer::RendererInstance.DDGIManager.DepthAtlas));
   CHECK_ERR(shader->Send(context, "Cascades", {Renderer::RendererInstance.DDGIManager.CascadeBuffer, StorageBuffer::read}));
+  CHECK_ERR(shader->Send(context, "DDGIProbes", {Renderer::RendererInstance.DDGIManager.ProbeBuffer, StorageBuffer::read}));
 
   CHECK_ERR(Renderer::DrawFullScreen(context));
 
