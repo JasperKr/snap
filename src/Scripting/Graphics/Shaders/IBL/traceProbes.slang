@@ -61,30 +61,30 @@ bool Sample(RayDesc ray, inout uint index) {
   Surfel surfel =
       Surfel.Create(position + normal * 0.01F, (half3)normal, (half3)ray.Direction, albedo, metallicRoughness.x, metallicRoughness.y, reflectance, emissive);
 
-  // uint count = WaveActiveSum(1U);
-  // index = 0;
+  uint count = WaveActiveSum(1U);
+  index = 0;
 
-  // if (WaveIsFirstLane()) {
-  //   InterlockedAdd(SurfelCount[0], count, index);
-  // }
+  if (WaveIsFirstLane()) {
+    InterlockedAdd(SurfelCount[0], count, index);
+  }
 
-  // index = WaveReadLaneFirst(index);
-  // index += WavePrefixSum(1U);
-
-  InterlockedAdd(SurfelCount[0], 1, index);
+  index = WaveReadLaneFirst(index);
+  index += WavePrefixSum(1U);
 
   Surfels[index] = surfel;
 
   return true;
 }
 
-// Executed as 32*16*cascadeCountx16x16
+groupshared uint CurrentGroupIndex;
+
+// Executed as 128*16*cascadeCountx16x16
 [shader("compute")]
-[numthreads(32, 1, 2)]
+[numthreads(128, 1, 1)]
 void computeMain(uint3 dispatch: SV_DispatchThreadID, uint3 localID: SV_GroupThreadID) {
-  uint cascadeIndex = dispatch.x / (16U * 32U);
+  uint cascadeIndex = dispatch.x / (16U * 128U);
   uint3 localDispatch = dispatch;
-  localDispatch.x /= 32U;
+  localDispatch.x /= 128U;
   localDispatch.x %= 16U;
 
   uint probeIndex = localDispatch.x + localDispatch.y * 16U + localDispatch.z * 16U * 16U;
@@ -101,11 +101,11 @@ void computeMain(uint3 dispatch: SV_DispatchThreadID, uint3 localID: SV_GroupThr
   }
 
   Cascade cascade = Cascades[cascadeIndex];
-  uint rngState = FrameRandomState + dispatch.x + dispatch.y * 32 * 16 + dispatch.z * 32 * 16 * 16;
+  uint rngState = FrameRandomState + dispatch.x + dispatch.y * 128 * 16 + dispatch.z * 128 * 16 * 16 + localID.x;
 
   float3 position = cascade.Position + cascade.Size * float3(localDispatch) / float3(cascade.Resolution);
 
-  AllMemoryBarrierWithGroupSync();
+  GroupMemoryBarrierWithGroupSync();
 
   float3 direction = normalize(RandomDirection(rngState));
   RayDesc ray = RayDesc(position, 0.01F, direction, 1000.0F);
@@ -115,10 +115,34 @@ void computeMain(uint3 dispatch: SV_DispatchThreadID, uint3 localID: SV_GroupThr
     uint surfelIndex;
     InterlockedAdd(DDGIProbes[globalProbeIndex].SurfelCount, 1U, surfelIndex);
 
-    if (surfelIndex < 32) { // Should always be the case
-      ProbeSurfelIndices[globalProbeIndex * 32 + surfelIndex] = index;
-    }
+    ProbeSurfelIndices[globalProbeIndex * 128 + surfelIndex] = index;
+
+    // Whenever a miss happens, it means we hit the skybox
+    // Instead of storing the direction somewhere else we can take advantage
+    // of the fact that ProbeSurfelIndices is 32-bit, we can store a 10-bit per axis direction
+    // in the index, and with the SurfelCount indicating where the skybox hits start, it always works out.
+    return;
   }
 
-  // TODO: Store probes with SurfelCount > 0, and only iterate over those.
+  // fine unsynced
+  CurrentGroupIndex = DDGIProbes[globalProbeIndex].SurfelCount;
+
+  GroupMemoryBarrierWithGroupSync();
+
+  uint skyboxHitIndex;
+  InterlockedAdd(CurrentGroupIndex, 1U, skyboxHitIndex);
+
+  uint count = WaveActiveSum(1U);
+  index = 0;
+
+  if (WaveIsFirstLane()) {
+    InterlockedAdd(SurfelCount[1], count, index);
+  }
+
+  index = WaveReadLaneFirst(index);
+  index += WavePrefixSum(1U);
+
+  uint finalSurfelIndex = Surfels.getCount() - index - 1;
+  Surfels[finalSurfelIndex] = Surfel.CreateSkyboxSurfel((half3)direction);
+  ProbeSurfelIndices[globalProbeIndex * 128 + skyboxHitIndex] = finalSurfelIndex;
 }

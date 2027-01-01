@@ -226,6 +226,7 @@ static auto CreateDevice(GraphicsContext &context, const DeviceSettings &setting
   VkPhysicalDeviceAccelerationStructureFeaturesKHR accelStructFeatures{};
   accelStructFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
 
+  // TODO Check if it's available if optional
   accelStructFeatures.accelerationStructure = settings.hardwareRaytracing == ExtensionRequirement::Required ? VK_TRUE : VK_FALSE;
   indexTypeUint8Features.pNext = &accelStructFeatures;
 
@@ -240,6 +241,11 @@ static auto CreateDevice(GraphicsContext &context, const DeviceSettings &setting
   meshShaderFeatures.taskShader = VK_TRUE;
   meshShaderFeatures.meshShaderQueries = VK_FALSE;
   rayQueryFeatures.pNext = &meshShaderFeatures;
+
+  // VkPhysicalDevicePipelineBinaryFeaturesKHR pipelineBinaryFeatures{};
+  // pipelineBinaryFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_BINARY_FEATURES_KHR;
+  // pipelineBinaryFeatures.pipelineBinaries = VK_TRUE;
+  // meshShaderFeatures.pNext = &pipelineBinaryFeatures;
 
   VkPhysicalDeviceVertexAttributeDivisorFeaturesKHR vertexAttributeDivisorProperties{};
   vertexAttributeDivisorProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_FEATURES_KHR;
@@ -352,6 +358,7 @@ static auto CreateDevice(GraphicsContext &context, const DeviceSettings &setting
       {VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME, extRequired},
       {VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME, extRequired},
       {VK_EXT_MESH_SHADER_EXTENSION_NAME, extRequired},
+      // {VK_KHR_PIPELINE_BINARY_EXTENSION_NAME, extOptional},
 
       {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
        settings.hardwareRaytracing},

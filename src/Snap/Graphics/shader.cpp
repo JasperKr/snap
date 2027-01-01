@@ -112,7 +112,7 @@ auto GetCompilerOptions() -> std::vector<slang::CompilerOptionEntry> * {
                                  .value =
                                      slang::CompilerOptionValue{
                                          .kind = slang::CompilerOptionValueKind::Int,
-                                         .intValue0 = SlangDebugInfoLevel::SLANG_DEBUG_INFO_LEVEL_MAXIMAL,
+                                         .intValue0 = SlangDebugInfoLevel::SLANG_DEBUG_INFO_LEVEL_NONE,
                                      }},
       slang::CompilerOptionEntry{.name = slang::CompilerOptionName::FloatingPointMode,
                                  .value =
@@ -465,6 +465,8 @@ static inline auto LoadSlang(const GraphicsContext &context, Ref<Shader> &shader
 
   // NOLINTNEXTLINE
   std::span<uint8_t> spirvCodeSpan(reinterpret_cast<uint8_t *>(data.data()), codeSize);
+
+  CHECK_ERR(Filesystem::WriteFile(Path::FilenameNoExt(shader->moduleName) + ".spv", spirvCodeSpan));
 
   VkShaderModuleCreateInfo moduleCreateInfo = {};
   moduleCreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;

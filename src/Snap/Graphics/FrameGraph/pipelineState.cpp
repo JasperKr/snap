@@ -5,6 +5,7 @@
 #include "Graphics/descriptorHeap.hpp"
 #include "Graphics/graphicsContext.hpp"
 #include "Graphics/renderState.hpp"
+#include "Libraries/vma.hpp"
 #include "Modules/console.hpp"
 #include "Modules/error.hpp"
 #include <array>
@@ -471,6 +472,22 @@ inline auto CreateComputePipeline(const GraphicsContext &context, RecordingState
     GetPipelineCache().cache.emplace(key, pipeline);
     GetPipelineCache().pipelines.emplace_back(pipeline);
   }
+
+  // VkPipelineCreateInfoKHR PCInfo{
+  //     .sType = VK_STRUCTURE_TYPE_PIPELINE_CREATE_INFO_KHR,
+  //     .pNext = &pipelineInfo,
+  // };
+
+  // VkPipelineBinaryCreateInfoKHR info{
+  //     .sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_CREATE_INFO_KHR,
+  //     .pNext = nullptr,
+  //     .pKeysAndDataInfo = nullptr,
+  //     .pipeline = pipeline,
+  //     .pPipelineCreateInfo = &PCInfo,
+  // };
+
+  // VkPipelineBinaryHandlesInfoKHR result;
+  // CHECK_NEW_ERR(vkCreatePipelineBinariesKHR(context.device, &info, GetAllocationCallbacks(), &result));
 
   return pipeline;
 }

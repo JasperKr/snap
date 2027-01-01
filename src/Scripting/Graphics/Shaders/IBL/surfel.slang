@@ -12,7 +12,7 @@ public struct Surfel {
   public uint AlbedoMetallic; // [r,g,b,me]
 
   public uint2 EmissiveRoughnessReflectance; // [r, r, g, g] [b, b, ro, re]
-  public uint Normal;
+  uint Normal;
   uint ViewDirection;
 
   public half3 GetAlbedo() { return unpackUnorm4x8ToHalf(AlbedoMetallic).rgb; }
@@ -22,15 +22,22 @@ public struct Surfel {
   public half GetMetallic() { return unpackUnorm4x8ToHalf(AlbedoMetallic).a; }
   public half GetPerceptualRoughness() { return unpackUnorm4x8ToHalf(EmissiveRoughnessReflectance.g).z; }
   public half GetReflectance() { return unpackUnorm4x8ToHalf(EmissiveRoughnessReflectance.g).w; }
+  public bool IsSkyboxSurfel() { return Normal == uint.maxValue; }
 
   // Only valid after having shaded
   public float3 ReadIncomingLight() { return float3(asfloat(EmissiveRoughnessReflectance), asfloat(AlbedoMetallic)); }
 
+  public static Surfel CreateSkyboxSurfel(half3 rayDirection) {
+    Surfel surfel;
+
+    surfel.ViewDirection = PackNormal(rayDirection);
+    surfel.Normal = uint.maxValue;
+
+    return surfel;
+  }
+
   public static Surfel Create(float3 position, half3 normal, half3 raydirection, half3 albedo, half metallic, half perceptualRoughness, half reflectance,
                               half3 emissive) {
-    // We have a 16x16x16 grid of probes per cascade, so we need log2(16^3): 12 bits to store the index in the cascade.
-    // We have 8 cascades; log2(8): 3, so we require 15 bits for probe indices.
-
     Surfel surfel;
 
     surfel.Position = position;
