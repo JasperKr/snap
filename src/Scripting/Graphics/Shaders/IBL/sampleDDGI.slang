@@ -74,7 +74,7 @@ public float3 SampleDDGI(float3 position, float3 normal) {
         var probe = DDGIProbes[globalProbeIndex];
         uint3 atlasCoords = probe.GetAltasCoords();
         uint3 depthCoords = uint3(atlasCoords.xy * 16 + (uint2)floor(uvs * 16.0F), atlasCoords.z);
-        uint3 irradianceCoords = uint3(atlasCoords.xy * 9 + (uint2)floor(uvs * 9.0F), atlasCoords.z);
+        uint3 irradianceCoords = uint3(atlasCoords.xy * 8 + (uint2)floor(uvs * 8.0F), atlasCoords.z);
 
         float2 depths = DDGIDepth.Load(uint4(depthCoords, 0)) * 1000.0;
         float mean0 = depths.x;

@@ -11,7 +11,7 @@ uniform Sampler2DArray<float3>.Handle IrradianceTextures;
 uniform uint CountSource;
 
 [shader("compute")]
-[numthreads(64, 1, 1)]
+[numthreads(32, 1, 1)]
 void computeMain(uint index: SV_DispatchThreadID) {
   uint count = SurfelCount[CountSource];
 

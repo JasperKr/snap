@@ -30,7 +30,7 @@ struct GPU_DDGICascade {
 
 struct DDGIManager {
   static constexpr uint32_t ProbeDepthResolution = 16U;
-  static constexpr uint32_t ProbeIrradianceResolution = 9U;
+  static constexpr uint32_t ProbeIrradianceResolution = 8U;
   static constexpr uint32_t ProbesPerCascadeAxis = 16; // sqrt(16 ^ 3) = 64, meaning we can nicely fit all probes onto the atlas.
   static constexpr uint32_t ProbesPerCascade = ProbesPerCascadeAxis * ProbesPerCascadeAxis * ProbesPerCascadeAxis;
 

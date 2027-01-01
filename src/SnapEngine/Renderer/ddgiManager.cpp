@@ -196,14 +196,14 @@ auto DDGIManager::Update(const Graphics::GraphicsContext &context) const -> Erro
   Graphics::RenderState::SetShader(shade);
   CHECK_ERR(Graphics::UniformWriter::Send(shade, "CountSource", 0));
   CHECK_ERR(RendererInstance.DispatchIndirect(context, IndirectConfig{
-                                                           .WorkgroupSize = {64, 1, 1},
+                                                           .WorkgroupSize = {32, 1, 1},
                                                            .AxisMapping = {0, -1, -1},
                                                            .Counts = SurfelCount,
                                                        }));
 
   CHECK_ERR(Graphics::UniformWriter::Send(shade, "CountSource", 1));
   CHECK_ERR(RendererInstance.DispatchIndirect(context, IndirectConfig{
-                                                           .WorkgroupSize = {64, 1, 1},
+                                                           .WorkgroupSize = {32, 1, 1},
                                                            .AxisMapping = {1, -1, -1},
                                                            .Counts = SurfelCount,
                                                        }));
@@ -228,7 +228,7 @@ auto DDGIManager::Update(const Graphics::GraphicsContext &context) const -> Erro
   //                                                          .AxisMapping = {0, -1, -1},
   //                                                          .Counts = SurfelCount,
   //                                                      }));
-  CHECK_ERR(Graphics::DispatchWithin(context, Math::Uvec3(CascadeCount * ProbesPerCascade, ProbeDepthResolution, ProbeDepthResolution)));
+  CHECK_ERR(Graphics::DispatchWithin(context, Math::Uvec3(CascadeCount * ProbesPerCascade, ProbeDepthResolution / 2, ProbeDepthResolution / 2)));
 
   Graphics::RenderState::PopDebugMarker();
   Graphics::RenderState::PopDebugMarker();
